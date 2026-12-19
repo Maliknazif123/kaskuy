@@ -228,6 +228,18 @@ void main() {
     }));
     testWidgets('rekap $akhiran', (t) => potret(t, '4-rekap-$akhiran', gelap: gelap, aksi: keMenu('Rekap')));
     testWidgets('lainnya $akhiran', (t) => potret(t, '5-lainnya-$akhiran', gelap: gelap, aksi: keMenu('Lainnya')));
+    Future<void> kePaket(WidgetTester t) async {
+      await keMenu('Lainnya')(t);
+      await t.scrollUntilVisible(find.text('Paket Kaskuy'), 200, scrollable: find.byType(Scrollable).first);
+      await t.tap(find.text('Paket Kaskuy'));
+      await t.pumpAndSettle();
+    }
+    testWidgets('paket $akhiran', (t) => potret(t, '23-paket-$akhiran', gelap: gelap, aksi: kePaket));
+    testWidgets('paket-bawah $akhiran', (t) => potret(t, '23-paket-bawah-$akhiran', gelap: gelap, aksi: (t) async {
+      await kePaket(t);
+      await t.scrollUntilVisible(find.textContaining('Harga masih bisa berubah'), 300, scrollable: find.byType(Scrollable).first);
+      await t.pumpAndSettle();
+    }));
     testWidgets(
       'nomor-wa $akhiran',
       (t) => potret(

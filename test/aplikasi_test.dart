@@ -168,6 +168,20 @@ void main() {
     expect(Theme.of(tester.element(find.text('Kas XII IPA 2'))).brightness, Brightness.dark);
   });
 
+  testWidgets('menu Lainnya membuka info paket', (tester) async {
+    await buka(tester);
+    await tester.tap(find.text('Lainnya').last);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Paket Kaskuy'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Paket Kaskuy'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gratis'), findsOneWidget);
+    expect(find.text('DIPAKAI SEKARANG'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Organisasi / Kantor'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Rp35.000–49.000/bulan'), findsOneWidget);
+    expect(find.text('SEGERA HADIR'), findsWidgets);
+  });
+
   testWidgets('kocok arisan lalu simpan pemenang', (tester) async {
     await buka(tester);
     await tester.tap(find.text('Lainnya').last);
