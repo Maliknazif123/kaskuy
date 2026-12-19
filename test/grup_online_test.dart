@@ -5,6 +5,7 @@ import 'package:kasin/core/database/app_database.dart';
 import 'package:kasin/core/online/firebase_rest.dart';
 import 'package:kasin/features/anggota/data/anggota_repository.dart';
 import 'package:kasin/features/arisan/domain/kocok_live.dart';
+import 'package:kasin/features/cadangan/data/cadangan_online.dart';
 import 'package:kasin/features/gabung/data/gabung_repository.dart';
 import 'package:kasin/features/gabung/data/grup_saya.dart';
 import 'package:kasin/features/gabung/domain/ringkasan_grup.dart';
@@ -259,6 +260,36 @@ void main() {
       // Admin kedua dikeluarkan dari grup: hak adminnya ikut dicabut.
       await bendahara.putuskan((await anggotaB.pantauSemua().first).single);
       expect(server.dokumen['laporan/$kode']!['admin2'], '');
+    });
+
+    test('backup online dan kode pemulihan memulihkan data di HP baru', () async {
+      final kode = await siapkanGrup();
+      final pB = PengaturanRepository(dbB);
+      final fbB = FirebaseRest(pB, server.klien);
+      await TransaksiRepository(dbB).bayarIuran(
+        anggota: (await anggotaB.pantauSemua().first).single,
+        kunci: '2026-12',
+        jenis: JenisPeriode.bulanan,
+        nominal: 20000,
+        sekarang: kini,
+      );
+      expect(await unggahCadanganOnline(fbB, pB, dbB, kini), isTrue);
+      expect(server.dokumen['laporan/$kode/cadangan/utama']!['isi'], isA<String>());
+      final kodePulih = (await buatKodePemulihan(fbB, pB, 'kas'))!;
+      expect(pesanPemulihan('Kas A', kodePulih), contains(kodePulih));
+      final isi = bacaKodePemulihan('tempel: $kodePulih ')!;
+      expect((isi.slot, isi.kode, isi.refresh), ('kas', kode, 'r-bendahara'));
+      expect(bacaKodePemulihan('asal'), isNull);
+
+      // HP baru: database kosong, lalu dipulihkan.
+      final dbBaru = AppDatabase.untukTes(NativeDatabase.memory());
+      addTearDown(dbBaru.close);
+      await pulihkanDariOnline(db: dbBaru, klien: server.klien, refresh: isi.refresh, kode: isi.kode);
+      expect((await AnggotaRepository(dbBaru).pantauSemua().first).single.nama, 'Raka');
+      expect((await TransaksiRepository(dbBaru).pantauSemua().first).single.periode, '2026-12');
+      final pBaru = PengaturanRepository(dbBaru);
+      expect(await pBaru.baca(GrupOnlineRepository.kunciKode), kode);
+      expect(await FirebaseRest(pBaru, server.klien).uidTersimpan(), 'bendahara');
     });
 
     test('grup yang tidak ada memberi pesan jelas', () async {

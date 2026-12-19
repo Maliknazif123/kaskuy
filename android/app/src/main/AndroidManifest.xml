@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- allowBackup: data (database) ikut backup otomatis Google ke Drive pemilik HP,
+         dan kembali saat Kaskuy dipasang ulang dengan akun Google yang sama. -->
     <application
+        android:allowBackup="true"
         android:label="Kaskuy"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

@@ -182,6 +182,17 @@ void main() {
     expect(find.text('SEGERA HADIR'), findsWidgets);
   });
 
+  testWidgets('beranda mengingatkan backup kalau data cuma ada di HP', (tester) async {
+    await buka(tester);
+    for (var i = 0; i < 20 && find.text('Data kas cuma ada di HP ini').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.scrollUntilVisible(find.text('Data kas cuma ada di HP ini'), 200, scrollable: find.byType(Scrollable).first);
+    await ketukLaluTunggu(tester, find.text('Nanti'));
+    expect(find.text('Data kas cuma ada di HP ini'), findsNothing);
+  });
+
   testWidgets('kocok arisan lalu simpan pemenang', (tester) async {
     await buka(tester);
     await tester.tap(find.text('Lainnya').last);

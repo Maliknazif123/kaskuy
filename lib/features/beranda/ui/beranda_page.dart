@@ -14,6 +14,7 @@ import '../../../core/widgets/kartu_tebal.dart';
 import '../../../core/widgets/kosong.dart';
 import '../../../core/widgets/tombol_tema.dart';
 import '../../anggota/data/anggota_repository.dart';
+import '../../cadangan/ui/kartu_saran_backup.dart';
 import '../../grup_online/data/sinkron_grup.dart';
 import '../../grup_online/ui/konfirmasi_page.dart';
 import '../../iuran/domain/periode.dart';
@@ -231,6 +232,7 @@ class BerandaPage extends ConsumerWidget {
                 ],
               ),
             ),
+            const KartuSaranBackup(),
             const SizedBox(height: 22),
             Row(
               children: [
