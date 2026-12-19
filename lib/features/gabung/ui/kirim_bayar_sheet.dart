@@ -1,14 +1,17 @@
 // "Aku sudah bayar": pilih periode, nominal, foto bukti, lalu kirim ke bendahara.
 
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/bagikan.dart';
 import '../../../core/format/rupiah.dart';
 import '../../../core/providers.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/kartu_tebal.dart';
 import '../data/gabung_repository.dart';
 import '../data/grup_saya.dart';
 
@@ -113,6 +116,10 @@ class _KirimBayarSheetState extends ConsumerState<KirimBayarSheet> {
             Text('Aku sudah bayar', style: teks.headlineSmall),
             const SizedBox(height: 4),
             const Text('Bendahara akan cek lalu konfirmasi. Status kamu berubah jadi lunas setelah diterima.'),
+            if (widget.data.adaQris || widget.data.bayarInfo.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              CaraBayarAnggota(data: widget.data),
+            ],
             const SizedBox(height: 16),
             if (_pilihan.isEmpty)
               const Text('Semua iuran kamu sudah lunas atau sedang menunggu konfirmasi. Mantap!')
@@ -184,4 +191,90 @@ class _KirimBayarSheetState extends ConsumerState<KirimBayarSheet> {
   }
 
   Uint8List get _fotoBytes => Uint8List.fromList(_foto!);
+}
+
+/// QRIS dan rekening/e-wallet bendahara. Gambar QRIS baru diunduh saat dibuka.
+class CaraBayarAnggota extends ConsumerStatefulWidget {
+  const CaraBayarAnggota({super.key, required this.data});
+  final DataGrupSaya data;
+
+  @override
+  ConsumerState<CaraBayarAnggota> createState() => _CaraBayarAnggotaState();
+}
+
+class _CaraBayarAnggotaState extends ConsumerState<CaraBayarAnggota> {
+  late final Future<Uint8List?> _qris = widget.data.adaQris
+      ? ref.read(gabungRepositoryProvider).ambilQris(widget.data.kode).then((b) => b.isEmpty ? null : base64Decode(b))
+      : Future.value(null);
+
+  @override
+  Widget build(BuildContext context) {
+    final info = widget.data.bayarInfo;
+    return KartuTebal(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Bayar ke bendahara', style: Theme.of(context).textTheme.titleMedium),
+          if (widget.data.adaQris)
+            FutureBuilder(
+              future: _qris,
+              builder: (context, s) {
+                if (s.connectionState != ConnectionState.done) {
+                  return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+                }
+                final gambar = s.data;
+                if (gambar == null) return const Padding(padding: EdgeInsets.only(top: 8), child: Text('QRIS gagal dimuat.'));
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 10),
+                    Center(
+                      child: Container(
+                        color: Colors.white,
+                        padding: const EdgeInsets.all(8),
+                        child: Image.memory(gambar, height: 260, fit: BoxFit.contain, semanticLabel: 'QRIS bendahara'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Scan pakai aplikasi bank/e-wallet di HP lain, atau simpan gambarnya lalu pilih "upload QR dari galeri".',
+                      style: TextStyle(fontSize: 12, color: context.gaya.redup),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => bagikan(
+                        context,
+                        berkas: [XFile.fromData(gambar, mimeType: 'image/jpeg', name: 'qris-kaskuy.jpg')],
+                        namaBerkas: const ['qris-kaskuy.jpg'],
+                      ),
+                      icon: const Icon(Icons.download_outlined),
+                      label: const Text('Simpan / bagikan QRIS'),
+                    ),
+                  ],
+                );
+              },
+            ),
+          if (info.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: SelectableText(info, style: const TextStyle(height: 1.4, fontWeight: FontWeight.w600))),
+                IconButton(
+                  tooltip: 'Salin',
+                  icon: const Icon(Icons.copy),
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: info));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Disalin')));
+                    }
+                  },
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

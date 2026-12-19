@@ -5,11 +5,18 @@ rules_version = '2';
 //                            Siapa pun yang tahu kodenya boleh membaca (link undangan).
 // laporan/{kode}/anggota/{uid}  akun anggota yang gabung (ditulis anggota sendiri).
 // laporan/{kode}/bayar/{id}     pengajuan "Aku sudah bayar" + foto bukti kecil.
+// laporan/{kode}/cadangan/{id}  backup data bendahara (hanya pemilik yang bisa baca/tulis).
+//
+// Kolom tambahan laporan/{kode}: bayarInfo & bayarQris (cara bayar), adaQris,
+// admin2 (uid anggota yang boleh ikut konfirmasi bayar).
 service cloud.firestore {
   match /databases/{database}/documents {
     match /laporan/{kode} {
       function pemilik() {
         return request.auth != null && get(/databases/$(database)/documents/laporan/$(kode)).data.pemilik == request.auth.uid;
+      }
+      function admin2() {
+        return request.auth != null && get(/databases/$(database)/documents/laporan/$(kode)).data.get('admin2', '') == request.auth.uid;
       }
       allow get: if true;
       allow list: if false;
@@ -27,9 +34,18 @@ service cloud.firestore {
 
       match /bayar/{id} {
         allow create: if request.auth != null && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'menunggu' && request.resource.data.bukti.size() < 460000 && get(/databases/$(database)/documents/laporan/$(kode)/anggota/$(request.auth.uid)).data.anggotaId == request.resource.data.anggotaId;
-        allow get, list: if request.auth != null && (resource.data.uid == request.auth.uid || pemilik());
+        allow get, list: if request.auth != null && (resource.data.uid == request.auth.uid || pemilik() || admin2());
         allow update: if pemilik() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'alasan', 'bukti']);
+        // Admin kedua hanya boleh menerima (disetujui) atau menolak pengajuan yang masih menunggu.
+        allow update: if admin2() && resource.data.status == 'menunggu'
+          && request.resource.data.status in ['disetujui', 'ditolak']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'alasan', 'bukti', 'oleh']);
         allow delete: if request.auth != null && (pemilik() || (resource.data.uid == request.auth.uid && resource.data.status == 'menunggu'));
+      }
+
+      match /cadangan/{id} {
+        allow get, delete: if pemilik();
+        allow create, update: if pemilik() && request.resource.data.isi.size() < 900000;
       }
     }
   }

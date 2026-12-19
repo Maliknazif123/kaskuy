@@ -37,14 +37,47 @@ class GabungRepository {
     return RingkasanGrup.dariJson(isi);
   }
 
-  /// Ringkasan sekaligus siaran kocok arisan live (kalau ada).
-  Future<(RingkasanGrup, KocokLive?)> ambilGrupDanLive(String kode) async {
-    final d = await _fb.ambil('laporan/$kode', login: false);
+  /// Ringkasan sekaligus siaran kocok arisan live, cara bayar, dan admin kedua.
+  /// Gambar QRIS tidak ikut (diambil terpisah dengan [ambilQris]) supaya hemat kuota.
+  Future<InfoGrupOnline> ambilGrupDanLive(String kode) async {
+    final d = await _fb.ambilKolom('laporan/$kode', ['isi', 'live', 'bayarInfo', 'adaQris', 'admin2'], login: false);
     final isi = d?.data['isi'];
     if (isi is! String) throw GagalOnline('Grup tidak ditemukan. Cek lagi kodenya atau minta link baru.', kode: 404);
     await _pengaturan.simpan(kunciCache, isi);
-    return (RingkasanGrup.dariJson(isi), KocokLive.dariJson(d?.data['live']));
+    return InfoGrupOnline(
+      ringkasan: RingkasanGrup.dariJson(isi),
+      live: KocokLive.dariJson(d?.data['live']),
+      bayarInfo: d?.data['bayarInfo'] as String? ?? '',
+      adaQris: d?.data['adaQris'] == true,
+      admin2: d?.data['admin2'] as String? ?? '',
+    );
   }
+
+  /// Gambar QRIS bendahara (base64). Kosong kalau belum diisi.
+  Future<String> ambilQris(String kode) async {
+    final d = await _fb.ambilKolom('laporan/$kode', ['bayarQris'], login: false);
+    return d?.data['bayarQris'] as String? ?? '';
+  }
+
+  // ---- Admin kedua ----
+
+  /// Pengajuan yang menunggu dicek (hanya bisa dibaca admin kedua & bendahara).
+  Future<List<Pengajuan>> pengajuanMenunggu(String kode) async => [
+    for (final d in await _fb.cari('laporan/$kode', 'bayar', 'status', StatusPengajuan.menunggu.name))
+      Pengajuan.dariData(d.id, d.data),
+  ]..sort((a, b) => a.dibuat.compareTo(b.dibuat));
+
+  /// Admin kedua menerima: HP bendahara yang nanti mencatat iurannya.
+  Future<void> setujuiSebagaiAdmin(String kode, String id, {required String oleh}) =>
+      _fb.ubah('laporan/$kode/bayar/$id', {'status': StatusPengajuan.disetujui.name, 'bukti': '', 'oleh': oleh});
+
+  Future<void> tolakSebagaiAdmin(String kode, String id, {required String alasan, required String oleh}) =>
+      _fb.ubah('laporan/$kode/bayar/$id', {
+        'status': StatusPengajuan.ditolak.name,
+        'alasan': alasan.trim(),
+        'bukti': '',
+        'oleh': oleh,
+      });
 
   /// Baca kolom live saja (dipakai polling saat menonton kocokan).
   Future<KocokLive?> ambilLive(String kode) async {
@@ -124,6 +157,24 @@ class GabungRepository {
     await _pengaturan.hapus(kunciCache);
     await _pengaturan.hapus(kunciPeran);
   }
+}
+
+/// Isi dokumen grup yang dibaca anggota.
+class InfoGrupOnline {
+  const InfoGrupOnline({
+    required this.ringkasan,
+    this.live,
+    this.bayarInfo = '',
+    this.adaQris = false,
+    this.admin2 = '',
+  });
+  final RingkasanGrup ringkasan;
+  final KocokLive? live;
+  final String bayarInfo;
+  final bool adaQris;
+
+  /// uid admin kedua. Kosong kalau tidak ada.
+  final String admin2;
 }
 
 final gabungRepositoryProvider = Provider(

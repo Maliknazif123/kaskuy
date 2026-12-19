@@ -9,7 +9,9 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/online/firebase_rest.dart';
 import '../../../core/providers.dart';
+import '../../cadangan/data/cadangan_online.dart';
 import '../../anggota/data/anggota_repository.dart';
 import '../../arisan/data/arisan_repository.dart';
 import '../../arisan/domain/jadwal.dart';
@@ -79,8 +81,27 @@ class SinkronGrup extends Notifier<StatusSinkron> {
       undian: await ref.read(arisanRepositoryProvider).pantauSemua().first,
       jadwalKocok: int.tryParse(await ref.read(pengaturanRepositoryProvider).baca(kunciJadwalKocok) ?? ''),
     );
-    return ref.read(grupOnlineRepositoryProvider).unggah(ringkasan, sekarang, buatBaru: buatBaru);
+    final kode = await ref.read(grupOnlineRepositoryProvider).unggah(ringkasan, sekarang, buatBaru: buatBaru);
+    await _cadanganOtomatis(sekarang);
+    return kode;
   }
+
+  /// Backup online paling sering sekali per [jedaCadanganOnline]. Gagal pun tidak apa-apa.
+  Future<void> _cadanganOtomatis(DateTime sekarang) async {
+    try {
+      final terakhir = DateTime.tryParse(await ref.read(pengaturanRepositoryProvider).baca(kunciCadanganOnline) ?? '');
+      if (terakhir != null && sekarang.difference(terakhir) < jedaCadanganOnline) return;
+      await cadanganSekarang();
+    } catch (_) {}
+  }
+
+  /// Kirim backup online sekarang juga.
+  Future<void> cadanganSekarang() => unggahCadanganOnline(
+    ref.read(firebaseRestProvider),
+    ref.read(pengaturanRepositoryProvider),
+    ref.read(dbAktifProvider),
+    ref.read(jamProvider)(),
+  );
 
   /// Tarik anggota baru & pengajuan bayar. Aman dipanggil kapan saja.
   Future<void> segarkan() async {
@@ -95,6 +116,12 @@ class SinkronGrup extends Notifier<StatusSinkron> {
           sejakBaru: kunciPeriode(ref.read(jamProvider)(), grup.periode),
         );
         if (berubah) await unggah();
+        // Pembayaran yang sudah diterima admin kedua: catat di HP ini.
+        await repo.catatDariAdmin2(
+          anggota: await ref.read(anggotaRepositoryProvider).pantauSemua().first,
+          jenis: grup.periode,
+          sekarang: ref.read(jamProvider)(),
+        );
       }
       state = state.salin(sibuk: false, menunggu: await repo.pengajuanMenunggu());
     } catch (e) {

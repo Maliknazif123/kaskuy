@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/chip_status.dart';
 import '../../../core/widgets/kartu_tebal.dart';
 import '../../anggota/data/anggota_repository.dart';
+import '../../cadangan/ui/pulihkan_online.dart';
 import '../../arisan/data/arisan_repository.dart';
 import '../../arisan/domain/arisan.dart';
 import '../../arisan/domain/jadwal.dart';
@@ -180,6 +181,12 @@ class _MulaiPageState extends ConsumerState<MulaiPage> {
               ),
               const SizedBox(height: 14),
               OutlinedButton(onPressed: _menyimpan ? null : _contoh, child: const Text('Coba dulu pakai data contoh')),
+              const SizedBox(height: 4),
+              TextButton.icon(
+                onPressed: _menyimpan ? null : () => bukaPulihkanOnline(context, ref),
+                icon: const Icon(Icons.phonelink_setup),
+                label: const Text('Pindah HP? Pulihkan data'),
+              ),
               const SizedBox(height: 10),
               Text(
                 'Kalau kamu bendahara, isi form di atas. Data tersimpan di HP ini. Data contoh bisa dihapus kapan aja di menu Lainnya.',

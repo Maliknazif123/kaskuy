@@ -119,6 +119,26 @@ class FirebaseRest {
     return (token: _token!, uid: isi['localId'] as String);
   });
 
+  Future<String?> refreshTersimpan() => _pengaturan.baca(kunciRefresh);
+
+  /// Masuk ke akun lama dengan token penyegar (dari kode pemulihan),
+  /// supaya HP baru jadi pemilik grup yang sama.
+  Future<String> masukDenganRefresh(String refresh) => _jaga(() async {
+    final isi = _json(
+      await _http.post(
+        Uri.parse('https://securetoken.googleapis.com/v1/token?key=$firebaseApiKey'),
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: {'grant_type': 'refresh_token', 'refresh_token': refresh},
+      ),
+    );
+    final uid = isi['user_id'] as String;
+    await _pengaturan.simpan(kunciRefresh, isi['refresh_token'] as String);
+    await _pengaturan.simpan(kunciUid, uid);
+    _token = isi['id_token'] as String;
+    _tokenSampai = DateTime.now().add(const Duration(minutes: 50));
+    return uid;
+  });
+
   Future<Map<String, String>> _kepala({bool login = true}) async => {
     'Content-Type': 'application/json',
     if (login) 'Authorization': 'Bearer ${(await masuk()).token}',

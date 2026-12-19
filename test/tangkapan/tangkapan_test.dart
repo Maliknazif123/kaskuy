@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:kasin/features/pengingat/data/notifikasi.dart';
 import 'package:kasin/app.dart';
 import 'package:kasin/features/perkenalan/ui/cara_pakai_page.dart';
 import 'package:kasin/core/database/app_database.dart';
@@ -123,6 +124,7 @@ void main() {
         await db.into(db.pengaturan).insert(PengaturanCompanion.insert(kunci: kunciSlotAktif, nilai: slotArisan));
       }
       final overrides = [
+        notifikasiProvider.overrideWithValue(Notifikasi(aktif: false)),
         databaseProvider.overrideWithValue(db),
         jamProvider.overrideWithValue(() => kini),
         acakProvider.overrideWithValue(Random(7)),

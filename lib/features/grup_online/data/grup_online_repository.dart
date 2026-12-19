@@ -29,6 +29,14 @@ class GrupOnlineRepository {
   static const kunciKode = 'online_kode';
   static const kunciTerakhir = 'online_terakhir';
 
+  /// Cara bayar yang dilihat anggota: teks rekening/e-wallet dan gambar QRIS (base64).
+  static const kunciBayarInfo = 'bayar_info';
+  static const kunciBayarQris = 'bayar_qris';
+
+  /// Admin kedua: uid akun anggota yang boleh ikut konfirmasi bayar, dan namanya.
+  static const kunciAdmin2 = 'admin2_uid';
+  static const kunciAdmin2Nama = 'admin2_nama';
+
   Stream<String?> pantauKode() => _pengaturan.pantau(kunciKode);
   Stream<String?> pantauTerakhir() => _pengaturan.pantau(kunciTerakhir);
   Future<String?> kode() => _pengaturan.baca(kunciKode);
@@ -49,7 +57,44 @@ class GrupOnlineRepository {
     }, hanya: true);
     await _pengaturan.simpan(kunciKode, kode);
     await _pengaturan.simpan(kunciTerakhir, sekarang.toIso8601String());
+    // Grup baru: kirim juga cara bayar & admin kedua yang sudah diisi sebelumnya.
+    if (ada == null) await _kirimTambahan(kode);
     return kode;
+  }
+
+  Future<void> _kirimTambahan(String kode) async {
+    final qris = await _pengaturan.baca(kunciBayarQris) ?? '';
+    await _fb.ubah('laporan/$kode', {
+      'bayarInfo': await _pengaturan.baca(kunciBayarInfo) ?? '',
+      'bayarQris': qris,
+      'adaQris': qris.isNotEmpty,
+      'admin2': await _pengaturan.baca(kunciAdmin2) ?? '',
+    });
+  }
+
+  /// Simpan cara bayar (teks rekening & QRIS). Langsung dikirim kalau grup online aktif.
+  Future<void> simpanCaraBayar({required String info, required String qris}) async {
+    await _pengaturan.simpan(kunciBayarInfo, info.trim());
+    if (qris.isEmpty) {
+      await _pengaturan.hapus(kunciBayarQris);
+    } else {
+      await _pengaturan.simpan(kunciBayarQris, qris);
+    }
+    final kode = await _pengaturan.baca(kunciKode);
+    if (kode != null) await _kirimTambahan(kode);
+  }
+
+  /// Jadikan akun anggota [uid] admin kedua (null = hapus admin kedua).
+  Future<void> aturAdmin2(String? uid, {String nama = ''}) async {
+    if (uid == null) {
+      await _pengaturan.hapus(kunciAdmin2);
+      await _pengaturan.hapus(kunciAdmin2Nama);
+    } else {
+      await _pengaturan.simpan(kunciAdmin2, uid);
+      await _pengaturan.simpan(kunciAdmin2Nama, nama);
+    }
+    final kode = await _pengaturan.baca(kunciKode);
+    if (kode != null) await _fb.ubah('laporan/$kode', {'admin2': uid ?? ''});
   }
 
   /// Siarkan keadaan kocok arisan live ke HP anggota.
@@ -92,6 +137,7 @@ class GrupOnlineRepository {
     final uidAda = {for (final k in akun) k.uid};
     for (final a in lokal) {
       if (a.akun != null && !uidAda.contains(a.akun)) {
+        if (a.akun == await _pengaturan.baca(kunciAdmin2)) await aturAdmin2(null);
         await _anggota.hubungkanAkun(a.id, null);
         berubah = true;
       }
@@ -107,6 +153,25 @@ class GrupOnlineRepository {
         Pengajuan.dariData(d.id, d.data),
     ]..sort((a, b) => a.dibuat.compareTo(b.dibuat));
     return hasil;
+  }
+
+  /// Pengajuan yang sudah diterima admin kedua tapi belum dicatat di HP ini:
+  /// catat iurannya, lalu tandai diterima. Mengembalikan jumlah yang dicatat.
+  Future<int> catatDariAdmin2({required List<AnggotaData> anggota, required JenisPeriode jenis, required DateTime sekarang}) async {
+    final kode = await _pengaturan.baca(kunciKode);
+    if (kode == null) return 0;
+    final perId = {for (final a in anggota) a.id: a};
+    var n = 0;
+    for (final d in await _fb.cari('laporan/$kode', 'bayar', 'status', StatusPengajuan.disetujui.name)) {
+      final p = Pengajuan.dariData(d.id, d.data);
+      final a = perId[p.anggotaId];
+      if (a != null) {
+        await _transaksi.bayarIuran(anggota: a, kunci: p.periode, jenis: jenis, nominal: p.nominal, sekarang: sekarang);
+        n++;
+      }
+      await _fb.ubah('laporan/$kode/bayar/${p.id}', {'status': StatusPengajuan.diterima.name});
+    }
+    return n;
   }
 
   /// Terima pengajuan: catat iurannya di HP, lalu tandai diterima di server.
@@ -129,6 +194,7 @@ class GrupOnlineRepository {
   /// Keluarkan akun anggota dari grup online (data anggotanya di HP tetap ada).
   Future<void> putuskan(AnggotaData a) async {
     final kode = await _pengaturan.baca(kunciKode);
+    if (a.akun != null && a.akun == await _pengaturan.baca(kunciAdmin2)) await aturAdmin2(null);
     if (kode != null && a.akun != null) await _fb.hapus('laporan/$kode/anggota/${a.akun}');
     await _anggota.hubungkanAkun(a.id, null);
   }
@@ -137,7 +203,7 @@ class GrupOnlineRepository {
   Future<void> matikan() async {
     final kode = await _pengaturan.baca(kunciKode);
     if (kode != null) {
-      for (final koleksi in ['anggota', 'bayar']) {
+      for (final koleksi in ['anggota', 'bayar', 'cadangan']) {
         for (final d in await _fb.daftar('laporan/$kode/$koleksi')) {
           await _fb.hapus('laporan/$kode/$koleksi/${d.id}');
         }
@@ -149,6 +215,8 @@ class GrupOnlineRepository {
     }
     await _pengaturan.hapus(kunciKode);
     await _pengaturan.hapus(kunciTerakhir);
+    await _pengaturan.hapus(kunciAdmin2);
+    await _pengaturan.hapus(kunciAdmin2Nama);
   }
 }
 
@@ -159,6 +227,16 @@ final grupOnlineRepositoryProvider = Provider(
     ref.watch(anggotaRepositoryProvider),
     ref.watch(transaksiRepositoryProvider),
   ),
+);
+
+final admin2Provider = StreamProvider<String?>(
+  (ref) => ref.watch(pengaturanRepositoryProvider).pantau(GrupOnlineRepository.kunciAdmin2Nama),
+);
+final caraBayarProvider = StreamProvider<String?>(
+  (ref) => ref.watch(pengaturanRepositoryProvider).pantau(GrupOnlineRepository.kunciBayarInfo),
+);
+final qrisProvider = StreamProvider<String?>(
+  (ref) => ref.watch(pengaturanRepositoryProvider).pantau(GrupOnlineRepository.kunciBayarQris),
 );
 
 final kodeGrupProvider = StreamProvider<String?>((ref) => ref.watch(grupOnlineRepositoryProvider).pantauKode());
