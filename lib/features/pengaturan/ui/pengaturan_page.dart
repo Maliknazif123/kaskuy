@@ -3,6 +3,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../perkenalan/ui/cara_pakai_page.dart';
+import '../../paket/ui/paket_page.dart';
 
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
@@ -83,6 +84,18 @@ class PengaturanPage extends ConsumerWidget {
               subtitle: const Text('Tutorial singkat untuk bendahara dan anggota'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => bukaCaraPakai(context),
+            ),
+          ),
+          const SizedBox(height: 16),
+          KartuTebal(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              leading: const Icon(Icons.workspace_premium_outlined),
+              title: const Text('Paket Kaskuy', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Sekarang gratis · Premium & Organisasi segera hadir'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PaketPage())),
             ),
           ),
           const SizedBox(height: 16),
