@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../perkenalan/ui/cara_pakai_page.dart';
 import '../../paket/ui/paket_page.dart';
+import '../../pengingat/data/pengingat_grup.dart';
 
 import '../../../core/providers.dart';
 import '../../../core/theme/app_theme.dart';
@@ -48,6 +49,17 @@ class PengaturanPage extends ConsumerWidget {
                 const SizedBox(height: 8),
                 Text('Otomatis ikut pengaturan HP kamu.', style: TextStyle(fontSize: 13, color: context.gaya.redup)),
               ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          KartuTebal(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: SwitchListTile(
+              secondary: const Icon(Icons.notifications_active_outlined),
+              title: const Text('Pengingat tagih', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Notifikasi jam 7 malam kalau ada yang belum bayar'),
+              value: ref.watch(pengingatAktifProvider).value ?? true,
+              onChanged: (v) => ref.read(pengaturanRepositoryProvider).simpan(kunciPengingat, v ? '1' : '0'),
             ),
           ),
           const SizedBox(height: 16),

@@ -20,6 +20,8 @@ import '../../pengaturan/data/pengaturan_repository.dart';
 import '../../transaksi/data/transaksi_repository.dart';
 import '../../grup/ui/pilih_grup.dart';
 import '../data/cadangan_repository.dart';
+import '../domain/saran_backup.dart';
+import 'pulihkan_online.dart';
 
 class MenuData extends ConsumerWidget {
   const MenuData({super.key});
@@ -140,30 +142,6 @@ class MenuData extends ConsumerWidget {
     }
   }
 
-  Future<void> _backup(BuildContext context, WidgetRef ref) async {
-    try {
-      final sekarang = ref.read(jamProvider)();
-      // Satu file berisi semua grup yang dipakai (kas dan arisan).
-      final isi = await denganSemuaGrup(ref, (grup) async {
-        final terpakai = {
-          for (final e in grup.entries)
-            if (e.key == slotKas || await slotTerpakai(e.value)) e.key: e.value,
-        };
-        return CadanganRepository.buatBackupSemua(terpakai, sekarang);
-      });
-      final hasil = await FilePicker.saveFile(
-        fileName: CadanganRepository.namaFileBackup(sekarang),
-        bytes: isi,
-        dialogTitle: 'Simpan backup',
-      );
-      if (hasil != null && context.mounted) {
-        _pesan(context, 'Backup tersimpan. Salin juga ke Google Drive supaya lebih aman.');
-      }
-    } catch (e) {
-      if (context.mounted) _pesan(context, 'Gagal membuat backup: $e');
-    }
-  }
-
   Future<void> _pulihkan(BuildContext context, WidgetRef ref) async {
     final yakin = await showDialog<bool>(
       context: context,
@@ -239,7 +217,7 @@ class MenuData extends ConsumerWidget {
             () => _excel(context, ref),
           ),
           const Divider(indent: 16, endIndent: 16),
-          baris(Icons.backup_outlined, 'Buat backup', 'Grup kas + arisan dalam satu file', () => _backup(context, ref)),
+          baris(Icons.backup_outlined, 'Buat backup', 'Grup kas + arisan dalam satu file', () => buatBackupFile(context, ref)),
           const Divider(indent: 16, endIndent: 16),
           baris(
             Icons.settings_backup_restore,
@@ -247,8 +225,56 @@ class MenuData extends ConsumerWidget {
             'Pakai file backup dari HP lama',
             () => _pulihkan(context, ref),
           ),
+          const Divider(indent: 16, endIndent: 16),
+          baris(
+            Icons.cloud_download_outlined,
+            'Pulihkan dari backup online',
+            'Pakai kode pemulihan grup online',
+            () => bukaPulihkanOnline(context, ref),
+          ),
         ],
       ),
     );
   }
+}
+
+/// Simpan backup semua grup ke file (dipakai menu Lainnya dan pengingat backup di Beranda).
+Future<void> buatBackupFile(BuildContext context, WidgetRef ref) async {
+  try {
+    final sekarang = ref.read(jamProvider)();
+    // Satu file berisi semua grup yang dipakai (kas dan arisan).
+    final isi = await denganSemuaGrup(ref, (grup) async {
+      final terpakai = {
+        for (final e in grup.entries)
+          if (e.key == slotKas || await slotTerpakai(e.value)) e.key: e.value,
+      };
+      return CadanganRepository.buatBackupSemua(terpakai, sekarang);
+    });
+    final hasil = await FilePicker.saveFile(
+      fileName: CadanganRepository.namaFileBackup(sekarang),
+      bytes: isi,
+      dialogTitle: 'Simpan backup',
+    );
+    if (hasil != null) {
+      // Dicatat di tiap grup supaya pengingat backup di Beranda hilang.
+      await denganSemuaGrup(ref, (grup) async {
+        for (final e in grup.entries) {
+          if (e.key == slotKas || await slotTerpakai(e.value)) {
+            await PengaturanRepository(e.value).simpan(kunciBackupTerakhir, sekarang.toIso8601String());
+          }
+        }
+      });
+    }
+    if (hasil != null && context.mounted) {
+      _pesanSnack(context, 'Backup tersimpan. Salin juga ke Google Drive supaya lebih aman.');
+    }
+  } catch (e) {
+    if (context.mounted) _pesanSnack(context, 'Gagal membuat backup: $e');
+  }
+}
+
+void _pesanSnack(BuildContext context, String teks) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(teks)));
 }

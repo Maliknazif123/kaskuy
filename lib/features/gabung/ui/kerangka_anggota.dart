@@ -26,6 +26,9 @@ import '../data/gabung_repository.dart';
 import '../data/grup_saya.dart';
 import '../domain/ringkasan_grup.dart';
 import 'kirim_bayar_sheet.dart';
+import 'konfirmasi_admin_page.dart';
+import '../../pengaturan/data/pengaturan_repository.dart';
+import '../../pengingat/data/pengingat_grup.dart';
 
 class KerangkaAnggota extends ConsumerStatefulWidget {
   const KerangkaAnggota({super.key});
@@ -79,6 +82,7 @@ class _KerangkaAnggotaState extends ConsumerState<KerangkaAnggota> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(pengingatAnggotaProvider); // notifikasi pengingat bayar
     final async = ref.watch(grupSayaProvider);
     final data = async.value;
     _bukaLiveOtomatis(data);
@@ -355,7 +359,9 @@ class _BerandaAnggota extends StatelessWidget {
     final teks = Theme.of(context).textTheme;
     final iniKunci = r.kunciPeriode.isEmpty ? null : r.kunciPeriode.last;
     final menunggu = data.pengajuan.where((p) => p.status == StatusPengajuan.menunggu && p.periode == iniKunci);
-    final lunas = saya != null && saya.iuran.isNotEmpty && saya.iuran.last == true;
+    // Sudah diterima admin kedua tapi belum dicatat HP bendahara: anggap lunas.
+    final disetujui = data.pengajuan.any((p) => p.status == StatusPengajuan.disetujui && p.periode == iniKunci);
+    final lunas = disetujui || (saya != null && saya.iuran.isNotEmpty && saya.iuran.last == true);
     final tunggakan = saya == null ? 0 : saya.iuran.where((v) => v == false).length;
 
     final (judul, sub, warna) = switch (true) {
@@ -392,6 +398,20 @@ class _BerandaAnggota extends StatelessWidget {
           const ChipStatus('OFFLINE · DATA TERAKHIR', latar: warnaKuning, warnaTeks: warnaHitam),
         ],
         _BannerArisan(data: data),
+        if (data.sayaAdmin2) ...[
+          const SizedBox(height: 16),
+          KartuTebal(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              leading: const Icon(Icons.admin_panel_settings_outlined),
+              title: const Text('Konfirmasi bayar', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Kamu admin kedua, bantu bendahara cek bukti bayar'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => KonfirmasiAdminPage(data: data))),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         KartuTebal(
           warna: warna,
@@ -651,12 +671,22 @@ class _ProfilAnggota extends ConsumerWidget {
                               await ref.read(grupSayaProvider.notifier).segarkan();
                             },
                           )
-                        : Icon(p.status == StatusPengajuan.diterima ? Icons.check_circle : Icons.cancel_outlined),
+                        : Icon(p.status.lolos ? Icons.check_circle : Icons.cancel_outlined),
                   ),
               ],
             ),
           ),
         const SizedBox(height: 22),
+        KartuTebal(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: SwitchListTile(
+            title: const Text('Pengingat bayar', style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: const Text('Notifikasi kalau iuranmu belum tercatat'),
+            value: ref.watch(pengingatAktifProvider).value ?? true,
+            onChanged: (v) => ref.read(pengaturanRepositoryProvider).simpan(kunciPengingat, v ? '1' : '0'),
+          ),
+        ),
+        const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => bukaCaraPakai(context),
           icon: const Icon(Icons.play_circle_outline),

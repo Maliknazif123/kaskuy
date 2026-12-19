@@ -5,6 +5,7 @@ import 'package:kasin/core/database/app_database.dart';
 import 'package:kasin/core/online/firebase_rest.dart';
 import 'package:kasin/features/anggota/data/anggota_repository.dart';
 import 'package:kasin/features/arisan/domain/kocok_live.dart';
+import 'package:kasin/features/cadangan/data/cadangan_online.dart';
 import 'package:kasin/features/gabung/data/gabung_repository.dart';
 import 'package:kasin/features/gabung/data/grup_saya.dart';
 import 'package:kasin/features/gabung/domain/ringkasan_grup.dart';
@@ -149,8 +150,9 @@ void main() {
         kini,
       );
       server.uid = 'hp-raka';
-      final (ringkasan, diterima) = await anggota.ambilGrupDanLive(kode);
-      expect(ringkasan.grup, grupA.nama);
+      final info = await anggota.ambilGrupDanLive(kode);
+      final diterima = info.live;
+      expect(info.ringkasan.grup, grupA.nama);
       expect(diterima!.pemenang!.nama, 'Nadia');
       expect(diterima.ronde, 1);
       expect(diterima.geser, 0.25);
@@ -217,6 +219,77 @@ void main() {
       server.uid = 'bendahara';
       await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first, sejakBaru: '2026-12');
       expect((await anggotaB.pantauSemua().first).first.akun, isNull);
+    });
+
+    test('cara bayar & QRIS terbaca anggota; admin kedua menerima, bendahara mencatat', () async {
+      final kode = await siapkanGrup();
+      await bendahara.simpanCaraBayar(info: 'DANA 0812 a.n. Sari', qris: 'UVJJUw==');
+      server.uid = 'hp-raka';
+      final idRaka = (await anggota.ambilGrup(kode)).anggota.single.id;
+      await anggota.gabung(kode, anggotaId: idRaka, nama: 'Raka', avatar: 'v1:1.1.1.1.1.1.1.1.1.1', sekarang: kini);
+      var info = await anggota.ambilGrupDanLive(kode);
+      expect(info.bayarInfo, 'DANA 0812 a.n. Sari');
+      expect(info.adaQris, isTrue);
+      expect(info.admin2, '');
+      expect(await anggota.ambilQris(kode), 'UVJJUw==');
+      await anggota.kirimBayar(kode, anggotaId: idRaka, periode: '2026-12', nominal: 20000, catatan: '', bukti: 'QUJD', sekarang: kini);
+
+      // Bendahara menjadikan Raka admin kedua.
+      server.uid = 'bendahara';
+      await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first, sejakBaru: '2026-12');
+      await bendahara.aturAdmin2('hp-raka', nama: 'Raka');
+      expect(server.dokumen['laporan/$kode']!['admin2'], 'hp-raka');
+
+      // Raka (admin kedua) menerima pembayarannya.
+      server.uid = 'hp-raka';
+      info = await anggota.ambilGrupDanLive(kode);
+      expect(info.admin2, 'hp-raka');
+      final menunggu = await anggota.pengajuanMenunggu(kode);
+      await anggota.setujuiSebagaiAdmin(kode, menunggu.single.id, oleh: 'Raka');
+      expect((await anggota.pengajuanSaya(kode)).single.status, StatusPengajuan.disetujui);
+
+      // HP bendahara mencatat iurannya saat sinkron.
+      server.uid = 'bendahara';
+      final n = await bendahara.catatDariAdmin2(anggota: await anggotaB.pantauSemua().first, jenis: JenisPeriode.bulanan, sekarang: kini);
+      expect(n, 1);
+      final transaksi = await TransaksiRepository(dbB).pantauSemua().first;
+      expect(transaksi.single.periode, '2026-12');
+      expect(server.dokumen.values.firstWhere((d) => d['uid'] == 'hp-raka')['status'], 'diterima');
+      expect(await bendahara.catatDariAdmin2(anggota: await anggotaB.pantauSemua().first, jenis: JenisPeriode.bulanan, sekarang: kini), 0);
+
+      // Admin kedua dikeluarkan dari grup: hak adminnya ikut dicabut.
+      await bendahara.putuskan((await anggotaB.pantauSemua().first).single);
+      expect(server.dokumen['laporan/$kode']!['admin2'], '');
+    });
+
+    test('backup online dan kode pemulihan memulihkan data di HP baru', () async {
+      final kode = await siapkanGrup();
+      final pB = PengaturanRepository(dbB);
+      final fbB = FirebaseRest(pB, server.klien);
+      await TransaksiRepository(dbB).bayarIuran(
+        anggota: (await anggotaB.pantauSemua().first).single,
+        kunci: '2026-12',
+        jenis: JenisPeriode.bulanan,
+        nominal: 20000,
+        sekarang: kini,
+      );
+      expect(await unggahCadanganOnline(fbB, pB, dbB, kini), isTrue);
+      expect(server.dokumen['laporan/$kode/cadangan/utama']!['isi'], isA<String>());
+      final kodePulih = (await buatKodePemulihan(fbB, pB, 'kas'))!;
+      expect(pesanPemulihan('Kas A', kodePulih), contains(kodePulih));
+      final isi = bacaKodePemulihan('tempel: $kodePulih ')!;
+      expect((isi.slot, isi.kode, isi.refresh), ('kas', kode, 'r-bendahara'));
+      expect(bacaKodePemulihan('asal'), isNull);
+
+      // HP baru: database kosong, lalu dipulihkan.
+      final dbBaru = AppDatabase.untukTes(NativeDatabase.memory());
+      addTearDown(dbBaru.close);
+      await pulihkanDariOnline(db: dbBaru, klien: server.klien, refresh: isi.refresh, kode: isi.kode);
+      expect((await AnggotaRepository(dbBaru).pantauSemua().first).single.nama, 'Raka');
+      expect((await TransaksiRepository(dbBaru).pantauSemua().first).single.periode, '2026-12');
+      final pBaru = PengaturanRepository(dbBaru);
+      expect(await pBaru.baca(GrupOnlineRepository.kunciKode), kode);
+      expect(await FirebaseRest(pBaru, server.klien).uidTersimpan(), 'bendahara');
     });
 
     test('grup yang tidak ada memberi pesan jelas', () async {

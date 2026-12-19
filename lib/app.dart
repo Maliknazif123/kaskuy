@@ -19,6 +19,7 @@ import 'features/pengaturan/ui/pengaturan_page.dart';
 import 'features/perkenalan/ui/mulai_page.dart';
 import 'features/rekap/ui/rekap_page.dart';
 import 'features/transaksi/ui/form_transaksi_sheet.dart';
+import 'features/pengingat/data/pengingat_grup.dart';
 
 class KasinApp extends ConsumerWidget {
   const KasinApp({super.key});
@@ -90,6 +91,7 @@ class _KerangkaState extends ConsumerState<Kerangka> {
   @override
   Widget build(BuildContext context) {
     ref.watch(sinkronGrupProvider); // menyalakan sinkron otomatis
+    ref.watch(pengingatBendaharaProvider); // notifikasi pengingat tagih
     // Grup arisan punya tab Arisan sendiri.
     final arisan = ref.watch(grupArisanProvider);
     final halaman = [

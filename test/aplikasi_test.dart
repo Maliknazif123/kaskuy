@@ -10,6 +10,7 @@ import 'package:kasin/core/database/app_database.dart';
 import 'package:kasin/core/providers.dart';
 import 'package:kasin/features/perkenalan/ui/cara_pakai_page.dart';
 import 'package:kasin/features/perkenalan/ui/mulai_page.dart';
+import 'package:kasin/features/pengingat/data/notifikasi.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -37,6 +38,7 @@ void main() {
             databaseProvider.overrideWithValue(db),
             jamProvider.overrideWithValue(() => kini),
             bukaDatabaseProvider.overrideWithValue((_) => _TanpaTutup(dbArisan)),
+            notifikasiProvider.overrideWithValue(Notifikasi(aktif: false)),
           ],
           child: const KasinApp(),
         ),
@@ -180,6 +182,17 @@ void main() {
     await tester.scrollUntilVisible(find.text('Organisasi / Kantor'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Rp35.000–49.000/bulan'), findsOneWidget);
     expect(find.text('SEGERA HADIR'), findsWidgets);
+  });
+
+  testWidgets('beranda mengingatkan backup kalau data cuma ada di HP', (tester) async {
+    await buka(tester);
+    for (var i = 0; i < 20 && find.text('Data kas cuma ada di HP ini').evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.scrollUntilVisible(find.text('Data kas cuma ada di HP ini'), 200, scrollable: find.byType(Scrollable).first);
+    await ketukLaluTunggu(tester, find.text('Nanti'));
+    expect(find.text('Data kas cuma ada di HP ini'), findsNothing);
   });
 
   testWidgets('kocok arisan lalu simpan pemenang', (tester) async {
