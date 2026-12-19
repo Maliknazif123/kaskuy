@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/bagikan.dart';
+import '../../../core/database/app_database.dart';
 import '../../../core/format/tanggal.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/avatar_anggota.dart';
@@ -14,6 +15,7 @@ import '../../pengaturan/data/pengaturan_repository.dart';
 import '../data/grup_online_repository.dart';
 import '../data/sinkron_grup.dart';
 import '../domain/ringkasan_online.dart';
+import 'cara_bayar_page.dart';
 import 'konfirmasi_page.dart';
 
 class GrupOnlinePage extends ConsumerStatefulWidget {
@@ -62,6 +64,44 @@ class _GrupOnlinePageState extends ConsumerState<GrupOnlinePage> {
     if (yakin == true) await _jalankan(() => ref.read(sinkronGrupProvider.notifier).matikan(), 'Grup online dimatikan');
   }
 
+  Future<void> _pilihAdmin2(List<AnggotaData> gabung) async {
+    final pilih = await showModalBottomSheet<AnggotaData?>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Text('Pilih admin kedua', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text('Misalnya sekretaris. Dia bisa lihat bukti bayar lalu terima atau tolak dari HP-nya.'),
+            ),
+            if (gabung.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Belum ada anggota yang gabung. Kirim undangan dulu.'),
+              ),
+            for (final a in gabung)
+              ListTile(
+                leading: AvatarAnggota(nama: a.nama, warna: Color(a.warna), avatar: a.avatar),
+                title: Text(a.nama),
+                onTap: () => Navigator.pop(c, a),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (pilih == null) return;
+    await _jalankan(
+      () => ref.read(grupOnlineRepositoryProvider).aturAdmin2(pilih.akun, nama: pilih.nama),
+      '${pilih.nama} sekarang admin kedua',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final kode = ref.watch(kodeGrupProvider).value;
@@ -71,6 +111,8 @@ class _GrupOnlinePageState extends ConsumerState<GrupOnlinePage> {
     final sinkron = ref.watch(sinkronGrupProvider);
     final teks = Theme.of(context).textTheme;
     final gabung = anggota.where((a) => a.akun != null).toList();
+    final admin2 = ref.watch(admin2Provider).value;
+    final adaCaraBayar = (ref.watch(caraBayarProvider).value ?? '').isNotEmpty || (ref.watch(qrisProvider).value ?? '').isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Grup online')),
@@ -191,6 +233,39 @@ class _GrupOnlinePageState extends ConsumerState<GrupOnlinePage> {
                   subtitle: Text(sinkron.menunggu.isEmpty ? 'Belum ada yang menunggu' : '${sinkron.menunggu.length} menunggu dicek'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KonfirmasiPage())),
+                ),
+              ),
+              const SizedBox(height: 16),
+              KartuTebal(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  children: [
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                      leading: const Icon(Icons.qr_code_2),
+                      title: const Text('Cara bayar (QRIS & rekening)', style: TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(adaCaraBayar ? 'Sudah diisi, muncul di HP anggota' : 'Biar anggota bisa langsung bayar'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CaraBayarPage())),
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                      leading: const Icon(Icons.admin_panel_settings_outlined),
+                      title: const Text('Admin kedua', style: TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text(admin2 == null ? 'Belum ada. Bisa bantu konfirmasi bayar' : '$admin2 bisa bantu konfirmasi bayar'),
+                      trailing: admin2 == null
+                          ? const Icon(Icons.chevron_right)
+                          : IconButton(
+                              tooltip: 'Hapus admin kedua',
+                              icon: const Icon(Icons.close),
+                              onPressed: _sibuk
+                                  ? null
+                                  : () => _jalankan(() => ref.read(grupOnlineRepositoryProvider).aturAdmin2(null), 'Admin kedua dihapus'),
+                            ),
+                      onTap: _sibuk ? null : () => _pilihAdmin2(gabung),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 20),

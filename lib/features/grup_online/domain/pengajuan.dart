@@ -2,11 +2,17 @@
 
 enum StatusPengajuan {
   menunggu('Menunggu konfirmasi'),
+
+  /// Diterima admin kedua; HP bendahara yang nanti mencatatnya lalu jadi [diterima].
+  disetujui('Diterima'),
   diterima('Diterima'),
   ditolak('Ditolak');
 
   const StatusPengajuan(this.label);
   final String label;
+
+  /// Sudah diterima (oleh bendahara atau admin kedua).
+  bool get lolos => this == diterima || this == disetujui;
 
   static StatusPengajuan dariNama(Object? n) =>
       StatusPengajuan.values.firstWhere((s) => s.name == n, orElse: () => StatusPengajuan.menunggu);
@@ -24,6 +30,7 @@ class Pengajuan {
     required this.status,
     required this.dibuat,
     this.alasan = '',
+    this.oleh = '',
   });
 
   final String id;
@@ -39,6 +46,9 @@ class Pengajuan {
   final DateTime dibuat;
   final String alasan;
 
+  /// Nama admin kedua yang menerima/menolak. Kosong kalau bendahara sendiri.
+  final String oleh;
+
   static Pengajuan dariData(String id, Map<String, Object?> d) => Pengajuan(
     id: id,
     uid: d['uid'] as String? ?? '',
@@ -50,6 +60,7 @@ class Pengajuan {
     status: StatusPengajuan.dariNama(d['status']),
     dibuat: d['dibuat'] as DateTime? ?? DateTime.fromMillisecondsSinceEpoch(0),
     alasan: d['alasan'] as String? ?? '',
+    oleh: d['oleh'] as String? ?? '',
   );
 }
 

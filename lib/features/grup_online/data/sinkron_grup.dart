@@ -95,6 +95,12 @@ class SinkronGrup extends Notifier<StatusSinkron> {
           sejakBaru: kunciPeriode(ref.read(jamProvider)(), grup.periode),
         );
         if (berubah) await unggah();
+        // Pembayaran yang sudah diterima admin kedua: catat di HP ini.
+        await repo.catatDariAdmin2(
+          anggota: await ref.read(anggotaRepositoryProvider).pantauSemua().first,
+          jenis: grup.periode,
+          sekarang: ref.read(jamProvider)(),
+        );
       }
       state = state.salin(sibuk: false, menunggu: await repo.pengajuanMenunggu());
     } catch (e) {
