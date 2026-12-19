@@ -27,6 +27,8 @@ import '../data/grup_saya.dart';
 import '../domain/ringkasan_grup.dart';
 import 'kirim_bayar_sheet.dart';
 import 'konfirmasi_admin_page.dart';
+import '../../pengaturan/data/pengaturan_repository.dart';
+import '../../pengingat/data/pengingat_grup.dart';
 
 class KerangkaAnggota extends ConsumerStatefulWidget {
   const KerangkaAnggota({super.key});
@@ -80,6 +82,7 @@ class _KerangkaAnggotaState extends ConsumerState<KerangkaAnggota> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(pengingatAnggotaProvider); // notifikasi pengingat bayar
     final async = ref.watch(grupSayaProvider);
     final data = async.value;
     _bukaLiveOtomatis(data);
@@ -674,6 +677,16 @@ class _ProfilAnggota extends ConsumerWidget {
             ),
           ),
         const SizedBox(height: 22),
+        KartuTebal(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: SwitchListTile(
+            title: const Text('Pengingat bayar', style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: const Text('Notifikasi kalau iuranmu belum tercatat'),
+            value: ref.watch(pengingatAktifProvider).value ?? true,
+            onChanged: (v) => ref.read(pengaturanRepositoryProvider).simpan(kunciPengingat, v ? '1' : '0'),
+          ),
+        ),
+        const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => bukaCaraPakai(context),
           icon: const Icon(Icons.play_circle_outline),

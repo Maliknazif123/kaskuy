@@ -10,6 +10,7 @@ import 'package:kasin/core/database/app_database.dart';
 import 'package:kasin/core/providers.dart';
 import 'package:kasin/features/perkenalan/ui/cara_pakai_page.dart';
 import 'package:kasin/features/perkenalan/ui/mulai_page.dart';
+import 'package:kasin/features/pengingat/data/notifikasi.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -37,6 +38,7 @@ void main() {
             databaseProvider.overrideWithValue(db),
             jamProvider.overrideWithValue(() => kini),
             bukaDatabaseProvider.overrideWithValue((_) => _TanpaTutup(dbArisan)),
+            notifikasiProvider.overrideWithValue(Notifikasi(aktif: false)),
           ],
           child: const KasinApp(),
         ),

@@ -36,7 +36,7 @@ const daftarPaket = [
       'Catat iuran, pemasukan & pengeluaran',
       'Grup online: anggota bisa cek dan kirim bukti bayar',
       'Ekspor Excel, CSV & PDF tetap gratis',
-      'Backup data',
+      'Pengingat bayar terjadwal & backup online',
     ],
   ),
   Paket(
@@ -47,7 +47,7 @@ const daftarPaket = [
     fitur: [
       'Semua yang ada di Gratis',
       'Grup kas & arisan tambahan',
-      'Notifikasi push pengingat bayar',
+      'Notifikasi langsung saat ada yang bayar',
       'Avatar eksklusif',
       'Tema warna pilihan',
     ],
