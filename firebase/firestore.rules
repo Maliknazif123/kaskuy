@@ -44,7 +44,7 @@ service cloud.firestore {
       }
 
       match /cadangan/{id} {
-        allow get, delete: if pemilik();
+        allow get, list, delete: if pemilik();
         allow create, update: if pemilik() && request.resource.data.isi.size() < 900000;
       }
     }

@@ -203,11 +203,13 @@ class GrupOnlineRepository {
   Future<void> matikan() async {
     final kode = await _pengaturan.baca(kunciKode);
     if (kode != null) {
-      for (final koleksi in ['anggota', 'bayar', 'cadangan']) {
+      for (final koleksi in ['anggota', 'bayar']) {
         for (final d in await _fb.daftar('laporan/$kode/$koleksi')) {
           await _fb.hapus('laporan/$kode/$koleksi/${d.id}');
         }
       }
+      // Backup online cuma satu dokumen (koleksinya tidak boleh di-list).
+      await _fb.hapus('laporan/$kode/cadangan/utama');
       await _fb.hapus('laporan/$kode');
     }
     for (final a in await _anggota.pantauSemua().first) {

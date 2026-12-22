@@ -311,6 +311,7 @@ void main() {
     test('matikan grup menghapus semua data di server', () async {
       final kode = await siapkanGrup();
       server.dokumen['laporan/$kode/anggota/x'] = {'anggotaId': 1, 'nama': 'Raka'};
+      server.dokumen['laporan/$kode/cadangan/utama'] = {'isi': 'x'};
       await bendahara.matikan();
       expect(server.dokumen, isEmpty);
       expect(await bendahara.kode(), isNull);
