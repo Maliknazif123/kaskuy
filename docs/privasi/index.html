@@ -6,10 +6,10 @@
 main{max-width:720px;margin:0 auto;padding:28px 18px 48px}h1{margin-top:0}h2{margin-top:28px}a{color:#111}</style></head>
 <body><main>
 <h1>Kebijakan privasi Kaskuy</h1>
-<p>Berlaku sejak 12 Desember 2026, diperbarui 22 Desember 2026. Pertanyaan bisa dikirim lewat <a href="https://github.com/Maliknazif123/kaskuy/issues">halaman GitHub Kaskuy</a>.</p>
+<p>Berlaku sejak 12 Desember 2026, diperbarui 23 Desember 2026. Pertanyaan bisa dikirim lewat <a href="https://github.com/Maliknazif123/kaskuy/issues">halaman GitHub Kaskuy</a>.</p>
 
 <h2>Data yang disimpan di HP</h2>
-<p>Nama grup, nama anggota, avatar, catatan iuran, pemasukan, dan pengeluaran disimpan di HP bendahara. Data ini tidak dikirim ke server Kaskuy selama fitur grup online tidak dinyalakan. Kalau cadangan otomatis Android (Google) di HP kamu aktif, data aplikasi bisa ikut tersimpan di cadangan akun Google kamu sendiri, sesuai setelan HP.</p>
+<p>Nama grup, nama anggota, nomor WhatsApp anggota (kalau bendahara mengisinya, opsional), avatar, catatan iuran, pemasukan, dan pengeluaran disimpan di HP bendahara. Data ini tidak dikirim ke server Kaskuy selama fitur grup online tidak dinyalakan. Kalau cadangan otomatis Android (Google) di HP kamu aktif, data aplikasi bisa ikut tersimpan di cadangan akun Google kamu sendiri, sesuai setelan HP.</p>
 <p>File backup yang kamu buat lewat menu Lainnya disimpan atau dibagikan ke tempat yang kamu pilih sendiri.</p>
 
 <h2>Fitur grup online</h2>
@@ -18,8 +18,8 @@ main{max-width:720px;margin:0 auto;padding:28px 18px 48px}h1{margin-top:0}h2{mar
 <h2>Cara bayar dan QRIS</h2>
 <p>Bendahara bisa memasang gambar QRIS dan teks cara bayar (misalnya nomor rekening atau e-wallet). Keduanya disimpan di Firestore bersama ringkasan grup dan bisa dilihat oleh siapa pun yang memegang link atau kode grup. Pasang hanya info pembayaran yang memang boleh dilihat anggota. Kaskuy tidak memproses pembayaran dan tidak menyimpan data kartu atau rekening anggota.</p>
 <h2>Backup online dan kode pemulihan</h2>
-<p>Saat grup online menyala, aplikasi menyimpan salinan data grup (terkompresi) di Firestore secara berkala, supaya data bisa dipulihkan kalau HP hilang atau ganti HP. Salinan ini hanya bisa dibaca oleh akun anonim bendahara. Kode pemulihan berisi kunci akses ke salinan tersebut, jadi simpan di tempat aman dan jangan dibagikan ke orang lain.</p>
-<p>Aplikasi masuk ke Firebase secara anonim. Kaskuy tidak meminta email, nomor HP, atau kata sandi.</p>
+<p>Saat grup online menyala, aplikasi menyimpan salinan data grup (terkompresi, termasuk nomor WhatsApp anggota yang diisi) di Firestore secara berkala, supaya data bisa dipulihkan kalau HP hilang atau ganti HP. Salinan ini hanya bisa dibaca oleh akun anonim bendahara. Kode pemulihan berisi kunci akses ke salinan tersebut, jadi simpan di tempat aman dan jangan dibagikan ke orang lain.</p>
+<p>Aplikasi masuk ke Firebase secara anonim. Kaskuy tidak meminta email, nomor HP, atau kata sandi untuk memakai aplikasi.</p>
 
 <h2>Notifikasi</h2>
 <p>Pengingat bayar dan pengingat tagih dijadwalkan langsung di HP kamu. Tidak ada data yang dikirim ke server untuk notifikasi ini, dan kamu bisa mematikannya kapan saja di aplikasi atau di setelan HP.</p>
@@ -31,5 +31,5 @@ main{max-width:720px;margin:0 auto;padding:28px 18px 48px}h1{margin-top:0}h2{mar
 <p>Bendahara bisa mematikan grup online kapan saja, dan semua data grup di server ikut terhapus, termasuk backup online, gambar QRIS, dan foto bukti. Anggota bisa keluar dari grup lewat tab Saya. Data di HP terhapus lewat menu Lainnya, Hapus semua data, atau dengan menghapus aplikasi.</p>
 
 <h2>Anak-anak</h2>
-<p>Kaskuy bisa dipakai pelajar untuk kas kelas. Kami tidak mengumpulkan data pribadi selain nama panggilan yang diisi pengguna sendiri.</p>
+<p>Kaskuy bisa dipakai pelajar untuk kas kelas. Kami tidak mengumpulkan data pribadi selain yang diisi pengguna sendiri, seperti nama panggilan dan, kalau bendahara mengisinya, nomor WhatsApp anggota.</p>
 </main></body></html>
