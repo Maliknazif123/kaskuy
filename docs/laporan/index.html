@@ -66,7 +66,9 @@
 const API_KEY = 'AIzaSyD-5VrmBNip4uDkiZ09WOQiYz_1eFR5vCc';
 const PROJECT = 'kasin-391db';
 const isi = document.getElementById('isi');
-const rp = n => 'Rp' + new Intl.NumberFormat('id-ID').format(n);
+// Isi laporan ditulis HP orang lain, jadi jangan dipercaya: angka lewat num(), teks lewat esc().
+const num = n => Number.isFinite(Number(n)) ? Number(n) : 0;
+const rp = n => 'Rp' + new Intl.NumberFormat('id-ID').format(num(n));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const warna = n => '#' + ((n >>> 0) & 0xFFFFFF).toString(16).padStart(6, '0');
 const svgUri = svg => 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
@@ -115,17 +117,17 @@ function tampil(d) {
   document.title = `Laporan ${d.grup} · Kaskuy`;
   const satuan = d.periode === 'mingguan' ? 'minggu' : 'bulan';
   const diperbarui = new Date(d.diperbarui).toLocaleString('id-ID', { day:'numeric', month:'long', hour:'2-digit', minute:'2-digit' });
-  const target = d.target > 0 ? `
-    <div class="kecil" style="margin-top:8px">${d.persenTarget}% dari target ${esc(d.namaTarget || '')} ${rp(d.target)}</div>
-    <div class="bilah"><div style="width:${Math.min(100, d.persenTarget)}%"></div></div>` : '';
+  const target = num(d.target) > 0 ? `
+    <div class="kecil" style="margin-top:8px">${num(d.persenTarget)}% dari target ${esc(d.namaTarget || '')} ${rp(d.target)}</div>
+    <div class="bilah"><div style="width:${Math.max(0, Math.min(100, num(d.persenTarget)))}%"></div></div>` : '';
   const kepala = d.labelPeriode.map(l => `<th>${esc(l)}</th>`).join('');
   const anggota = d.anggota.map(a => `<tr>
-      <td>${a.svg ? `<img class="avatar" alt="" src="${svgUri(a.svg)}">` : `<span class="avatar" style="background:${warna(a.warna)}">${esc((a.nama || '?')[0].toUpperCase())}</span>`}${esc(a.nama)}</td>
+      <td>${a.svg ? `<img class="avatar" alt="" src="${svgUri(a.svg)}">` : `<span class="avatar" style="background:${warna(a.warna)}">${esc(String(a.nama || '?')[0].toUpperCase())}</span>`}${esc(a.nama)}</td>
       ${a.iuran.map(v => `<td>${v === null ? '<span class="kecil">–</span>' : v ? '<span class="titik lunas">✓</span>' : '<span class="titik belum"></span>'}</td>`).join('')}
     </tr>`).join('');
   const transaksi = d.transaksi.length ? d.transaksi.map(t => `<div class="baris">
-      <div><div>${esc(t.catatan || (t.jenis === 'masuk' ? 'Pemasukan' : 'Pengeluaran'))}</div><div class="kecil">${tgl(t.tanggal)}</div></div>
-      <div class="${t.jenis}">${t.jenis === 'masuk' ? '+' : '−'}${rp(t.nominal)}</div>
+      <div><div>${esc(t.catatan || (t.jenis === 'masuk' ? 'Pemasukan' : 'Pengeluaran'))}</div><div class="kecil">${esc(tgl(t.tanggal))}</div></div>
+      <div class="${t.jenis === 'masuk' ? 'masuk' : 'keluar'}">${t.jenis === 'masuk' ? '+' : '−'}${rp(t.nominal)}</div>
     </div>`).join('') : '<p class="kecil">Belum ada transaksi.</p>';
 
   isi.innerHTML = `
@@ -139,8 +141,8 @@ function tampil(d) {
     <div class="grid">
       <div class="kartu warna langit"><div class="kecil">Masuk bulan ini</div><div class="angka">${rp(d.masukBulanIni)}</div></div>
       <div class="kartu warna pink"><div class="kecil">Keluar bulan ini</div><div class="angka">${rp(d.keluarBulanIni)}</div></div>
-      <div class="kartu warna kuning"><div class="kecil">Belum bayar ${satuan} ini</div><div class="angka">${d.belumBayar} orang</div></div>
-      <div class="kartu warna ungu"><div class="kecil">Streak lunas</div><div class="angka">${d.streak} ${satuan}</div></div>
+      <div class="kartu warna kuning"><div class="kecil">Belum bayar ${satuan} ini</div><div class="angka">${num(d.belumBayar)} orang</div></div>
+      <div class="kartu warna ungu"><div class="kecil">Streak lunas</div><div class="angka">${num(d.streak)} ${satuan}</div></div>
     </div>
     <h2>Iuran</h2>
     <div class="kartu"><table><thead><tr><th>Nama</th>${kepala}</tr></thead><tbody>${anggota}</tbody></table></div>

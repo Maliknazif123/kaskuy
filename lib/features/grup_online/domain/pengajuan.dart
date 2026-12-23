@@ -1,4 +1,24 @@
 // Pengajuan bayar dari anggota ("Aku sudah bayar") yang menunggu konfirmasi bendahara.
+//
+// Data ini ditulis HP orang lain, jadi tipenya diperiksa dulu: satu data rusak
+// tidak boleh menggagalkan sinkron seluruh grup.
+
+import 'dart:convert';
+
+final _polaPeriode = RegExp(r'^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$');
+
+String _teks(Object? v) => v is String ? v : '';
+
+/// Foto base64 yang bisa dibuka, atau kosong kalau rusak.
+String _foto(Object? v) {
+  final t = _teks(v);
+  try {
+    base64Decode(t);
+    return t;
+  } on FormatException {
+    return '';
+  }
+}
 
 enum StatusPengajuan {
   menunggu('Menunggu konfirmasi'),
@@ -49,19 +69,28 @@ class Pengajuan {
   /// Nama admin kedua yang menerima/menolak. Kosong kalau bendahara sendiri.
   final String oleh;
 
-  static Pengajuan dariData(String id, Map<String, Object?> d) => Pengajuan(
-    id: id,
-    uid: d['uid'] as String? ?? '',
-    anggotaId: d['anggotaId'] as int? ?? 0,
-    periode: d['periode'] as String? ?? '',
-    nominal: d['nominal'] as int? ?? 0,
-    catatan: d['catatan'] as String? ?? '',
-    bukti: d['bukti'] as String? ?? '',
-    status: StatusPengajuan.dariNama(d['status']),
-    dibuat: d['dibuat'] as DateTime? ?? DateTime.fromMillisecondsSinceEpoch(0),
-    alasan: d['alasan'] as String? ?? '',
-    oleh: d['oleh'] as String? ?? '',
-  );
+  /// Dikirim dari akun yang terhubung ke anggota ini (atau anggotanya belum terhubung).
+  bool dariAkun(String? akun) => akun == null || akun == uid;
+
+  /// Null kalau datanya rusak (tipe salah, periode ngawur, nominal tidak masuk akal).
+  static Pengajuan? dariData(String id, Map<String, Object?> d) {
+    final anggotaId = d['anggotaId'], periode = d['periode'], nominal = d['nominal'], dibuat = d['dibuat'];
+    if (anggotaId is! int || nominal is! int || nominal <= 0) return null;
+    if (periode is! String || !_polaPeriode.hasMatch(periode)) return null;
+    return Pengajuan(
+      id: id,
+      uid: _teks(d['uid']),
+      anggotaId: anggotaId,
+      periode: periode,
+      nominal: nominal,
+      catatan: _teks(d['catatan']),
+      bukti: _foto(d['bukti']),
+      status: StatusPengajuan.dariNama(d['status']),
+      dibuat: dibuat is DateTime ? dibuat : DateTime.fromMillisecondsSinceEpoch(0),
+      alasan: _teks(d['alasan']),
+      oleh: _teks(d['oleh']),
+    );
+  }
 }
 
 /// Data anggota yang gabung lewat aplikasi (dokumen laporan/{kode}/anggota/{uid}).
@@ -74,10 +103,10 @@ class AkunAnggota {
   final String nama;
   final String? avatar;
 
-  static AkunAnggota dariData(String uid, Map<String, Object?> d) => AkunAnggota(
-    uid: uid,
-    anggotaId: d['anggotaId'] as int?,
-    nama: (d['nama'] as String? ?? '').trim(),
-    avatar: d['avatar'] as String?,
-  );
+  /// Null kalau datanya rusak.
+  static AkunAnggota? dariData(String uid, Map<String, Object?> d) {
+    final anggotaId = d['anggotaId'], avatar = d['avatar'];
+    if (anggotaId is! int? || avatar is! String?) return null;
+    return AkunAnggota(uid: uid, anggotaId: anggotaId, nama: _teks(d['nama']).trim(), avatar: avatar);
+  }
 }

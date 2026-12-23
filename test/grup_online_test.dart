@@ -41,6 +41,18 @@ TransaksiData iuran(int id, int anggotaId, String periode, DateTime t) => Transa
   dibuatPada: t,
 );
 
+Map<String, Object?> bayarPalsu(String uid, int anggotaId) => {
+  'uid': uid,
+  'anggotaId': anggotaId,
+  'periode': '2026-12',
+  'nominal': 20000,
+  'catatan': '',
+  'bukti': '',
+  'status': 'menunggu',
+  'alasan': '',
+  'dibuat': kini,
+};
+
 const grupA = InfoGrup(nama: 'Kas A', iuran: 20000, periode: JenisPeriode.bulanan, target: 100000, saldoAwal: 10000);
 final kini = DateTime(2026, 12, 12);
 
@@ -240,26 +252,92 @@ void main() {
       await bendahara.aturAdmin2('hp-raka', nama: 'Raka');
       expect(server.dokumen['laporan/$kode']!['admin2'], 'hp-raka');
 
-      // Raka (admin kedua) menerima pembayarannya.
+      // Bayaran Raka sendiri tidak muncul di daftar admin kedua.
       server.uid = 'hp-raka';
       info = await anggota.ambilGrupDanLive(kode);
       expect(info.admin2, 'hp-raka');
+      expect(await anggota.pengajuanMenunggu(kode), isEmpty);
+
+      // Dipaksa menyetujui diri sendiri: HP bendahara tidak mencatat, tapi minta dicek.
+      final idSendiri = (await anggota.pengajuanSaya(kode)).single.id;
+      await anggota.setujuiSebagaiAdmin(kode, idSendiri, oleh: 'Raka');
+      server.uid = 'bendahara';
+      Future<int> catat() async =>
+          bendahara.catatDariAdmin2(anggota: await anggotaB.pantauSemua().first, jenis: JenisPeriode.bulanan, sekarang: kini);
+      expect(await catat(), 0);
+      expect((await bendahara.pengajuanMenunggu()).single.id, idSendiri);
+
+      // Nadia bayar, Raka (admin kedua) menerima, HP bendahara mencatat saat sinkron.
+      final idNadia = await anggotaB.tambah('Nadia', sejak: '2026-11', akun: 'hp-nadia');
+      server.dokumen['laporan/$kode/bayar/nadia'] = bayarPalsu('hp-nadia', idNadia);
+      server.uid = 'hp-raka';
       final menunggu = await anggota.pengajuanMenunggu(kode);
       await anggota.setujuiSebagaiAdmin(kode, menunggu.single.id, oleh: 'Raka');
-      expect((await anggota.pengajuanSaya(kode)).single.status, StatusPengajuan.disetujui);
-
-      // HP bendahara mencatat iurannya saat sinkron.
+      expect(server.dokumen['laporan/$kode/bayar/nadia']!['status'], 'disetujui');
       server.uid = 'bendahara';
-      final n = await bendahara.catatDariAdmin2(anggota: await anggotaB.pantauSemua().first, jenis: JenisPeriode.bulanan, sekarang: kini);
-      expect(n, 1);
+      expect(await catat(), 1);
       final transaksi = await TransaksiRepository(dbB).pantauSemua().first;
-      expect(transaksi.single.periode, '2026-12');
-      expect(server.dokumen.values.firstWhere((d) => d['uid'] == 'hp-raka')['status'], 'diterima');
-      expect(await bendahara.catatDariAdmin2(anggota: await anggotaB.pantauSemua().first, jenis: JenisPeriode.bulanan, sekarang: kini), 0);
+      expect((transaksi.single.anggotaId, transaksi.single.periode), (idNadia, '2026-12'));
+      expect(server.dokumen['laporan/$kode/bayar/nadia']!['status'], 'diterima');
+      expect(await catat(), 0);
 
       // Admin kedua dikeluarkan dari grup: hak adminnya ikut dicabut.
-      await bendahara.putuskan((await anggotaB.pantauSemua().first).single);
+      await bendahara.putuskan((await anggotaB.pantauSemua().first).first);
       expect(server.dokumen['laporan/$kode']!['admin2'], '');
+    });
+
+    test('data rusak dari orang iseng tidak menggagalkan sinkron', () async {
+      final kode = await siapkanGrup();
+      final id = (await anggotaB.pantauSemua().first).single.id;
+      final l = 'laporan/$kode';
+      server.dokumen['$l/bayar/asli'] = bayarPalsu('hp-raka', id);
+      server.dokumen['$l/bayar/r1'] = {...bayarPalsu('x', id), 'nominal': 'abc'};
+      server.dokumen['$l/bayar/r2'] = {...bayarPalsu('x', id), 'nominal': -5000};
+      server.dokumen['$l/bayar/r3'] = {...bayarPalsu('x', id), 'periode': 'zzz'};
+      server.dokumen['$l/bayar/r4'] = {...bayarPalsu('x', id), 'anggotaId': 'abc', 'status': 'disetujui'};
+      server.dokumen['$l/bayar/foto'] = {...bayarPalsu('hp-raka', id), 'bukti': '***', 'catatan': 5};
+      server.dokumen['$l/anggota/r1'] = {'anggotaId': 'abc', 'nama': 'x', 'avatar': 'v1:1'};
+      server.dokumen['$l/anggota/r2'] = {'anggotaId': id, 'nama': 'x', 'avatar': 7};
+      server.dokumen['$l/anggota/hp-raka'] = {'anggotaId': id, 'nama': 'Raka', 'avatar': 'v1:1'};
+      server.uid = 'bendahara';
+      final menunggu = await bendahara.pengajuanMenunggu();
+      expect(menunggu.map((p) => p.id), unorderedEquals(['asli', 'foto']));
+      expect(menunggu.firstWhere((p) => p.id == 'foto').bukti, '');
+      await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first, sejakBaru: '2026-12');
+      expect((await anggotaB.pantauSemua().first).single.akun, 'hp-raka');
+      expect(
+        await bendahara.catatDariAdmin2(anggota: await anggotaB.pantauSemua().first, jenis: JenisPeriode.bulanan, sekarang: kini),
+        0,
+      );
+    });
+
+    test('nama yang sudah terhubung tidak bisa diambil akun lain', () async {
+      final kode = await siapkanGrup();
+      final id = (await anggotaB.pantauSemua().first).single.id;
+      Future<AnggotaData> sinkron() async {
+        await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first, sejakBaru: '2026-12');
+        return (await anggotaB.pantauSemua().first).single;
+      }
+
+      server.uid = 'bendahara';
+      server.dokumen['laporan/$kode/anggota/hp-raka'] = {'anggotaId': id, 'nama': 'Raka', 'avatar': 'v1:1'};
+      expect((await sinkron()).akun, 'hp-raka');
+      for (final palsu in ['aa-asing', 'zz-asing']) {
+        server.dokumen['laporan/$kode/anggota/$palsu'] = {'anggotaId': id, 'nama': 'Raka', 'avatar': 'v1:2'};
+        final a = await sinkron();
+        expect((a.akun, a.avatar), ('hp-raka', 'v1:1'));
+        expect(server.dokumen.containsKey('laporan/$kode/anggota/$palsu'), isFalse);
+      }
+      // Bayaran dari akun palsu yang diterima admin kedua dikembalikan ke bendahara.
+      server.dokumen['laporan/$kode/bayar/p'] = {...bayarPalsu('zz-asing', id), 'status': 'disetujui'};
+      final lokal = await anggotaB.pantauSemua().first;
+      expect(await bendahara.catatDariAdmin2(anggota: lokal, jenis: JenisPeriode.bulanan, sekarang: kini), 0);
+      expect((await bendahara.pengajuanMenunggu()).single.dariAkun(lokal.single.akun), isFalse);
+
+      // Raka ganti HP: akun lama keluar, akun barunya diterima.
+      server.dokumen.remove('laporan/$kode/anggota/hp-raka');
+      server.dokumen['laporan/$kode/anggota/hp-baru'] = {'anggotaId': id, 'nama': 'Raka', 'avatar': 'v1:1'};
+      expect((await sinkron()).akun, 'hp-baru');
     });
 
     test('backup online dan kode pemulihan memulihkan data di HP baru', () async {

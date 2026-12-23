@@ -79,7 +79,7 @@ class _KonfirmasiAdminPageState extends ConsumerState<KonfirmasiAdminPage> {
           children: [
             Text(
               'Kamu admin kedua. Cek buktinya, lalu terima atau tolak. Yang kamu terima otomatis dicatat '
-              'di HP bendahara saat aplikasinya dibuka.',
+              'di HP bendahara saat aplikasinya dibuka. Bayaranmu sendiri dicek bendahara.',
               style: TextStyle(color: context.gaya.redup, height: 1.4),
             ),
             const SizedBox(height: 14),

@@ -80,7 +80,11 @@ class _KonfirmasiPageState extends ConsumerState<KonfirmasiPage> {
                       avatar: a?.avatar,
                       labelPeriode: labelPeriode(p.periode, jenis),
                       sibuk: sibuk,
-                      catatanBawah: a == null ? 'Anggota ini sudah dihapus dari daftar.' : null,
+                      catatanBawah: a == null
+                          ? 'Anggota ini sudah dihapus dari daftar.'
+                          : p.dariAkun(a.akun)
+                          ? null
+                          : 'Hati-hati: dikirim dari akun lain, bukan akun $nama yang terhubung. Tanya orangnya dulu.',
                       onTolak: () => _tolak(p, nama),
                       onTerima: a == null
                           ? null

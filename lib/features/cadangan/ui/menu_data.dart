@@ -148,7 +148,9 @@ class MenuData extends ConsumerWidget {
       builder: (c) => AlertDialog(
         title: const Text('Pulihkan dari backup?'),
         content: const Text(
-          'Data grup yang ada di file backup akan DIGANTI dengan isi file itu. Kalau ragu, buat backup sekarang dulu.',
+          'Data grup yang ada di file backup akan DIGANTI dengan isi file itu. Kalau ragu, buat backup sekarang dulu.\n\n'
+          'Pindah HP dan grupnya online? Pakai "Pulihkan dari backup online" dengan kode pemulihan, '
+          'karena file backup tidak menyambungkan grup online.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Batal')),

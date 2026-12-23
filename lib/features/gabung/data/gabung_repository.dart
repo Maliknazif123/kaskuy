@@ -62,10 +62,16 @@ class GabungRepository {
   // ---- Admin kedua ----
 
   /// Pengajuan yang menunggu dicek (hanya bisa dibaca admin kedua & bendahara).
-  Future<List<Pengajuan>> pengajuanMenunggu(String kode) async => [
-    for (final d in await _fb.cari('laporan/$kode', 'bayar', 'status', StatusPengajuan.menunggu.name))
-      Pengajuan.dariData(d.id, d.data),
-  ]..sort((a, b) => a.dibuat.compareTo(b.dibuat));
+  /// Bayaran admin kedua sendiri tidak ikut: itu dicek bendahara.
+  Future<List<Pengajuan>> pengajuanMenunggu(String kode) async {
+    final saya = (await _fb.masuk()).uid;
+    return [
+      for (final d in await _fb.cari('laporan/$kode', 'bayar', 'status', StatusPengajuan.menunggu.name))
+        ?Pengajuan.dariData(d.id, d.data),
+    ]
+      ..removeWhere((p) => p.uid == saya)
+      ..sort((a, b) => a.dibuat.compareTo(b.dibuat));
+  }
 
   /// Admin kedua menerima: HP bendahara yang nanti mencatat iurannya.
   Future<void> setujuiSebagaiAdmin(String kode, String id, {required String oleh}) =>
@@ -140,7 +146,7 @@ class GabungRepository {
   Future<List<Pengajuan>> pengajuanSaya(String kode) async {
     final masuk = await _fb.masuk();
     return [
-      for (final d in await _fb.cari('laporan/$kode', 'bayar', 'uid', masuk.uid)) Pengajuan.dariData(d.id, d.data),
+      for (final d in await _fb.cari('laporan/$kode', 'bayar', 'uid', masuk.uid)) ?Pengajuan.dariData(d.id, d.data),
     ]..sort((a, b) => b.dibuat.compareTo(a.dibuat));
   }
 

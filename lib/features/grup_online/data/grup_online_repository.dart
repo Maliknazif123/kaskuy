@@ -113,12 +113,22 @@ class GrupOnlineRepository {
   Future<bool> tarikAnggota({required List<AnggotaData> lokal, required String sejakBaru}) async {
     final kode = await _pengaturan.baca(kunciKode);
     if (kode == null) return false;
-    final akun = [for (final d in await _fb.daftar('laporan/$kode/anggota')) AkunAnggota.dariData(d.id, d.data)];
+    final akun = [for (final d in await _fb.daftar('laporan/$kode/anggota')) ?AkunAnggota.dariData(d.id, d.data)];
     final perId = {for (final a in lokal) a.id: a};
+    final klaim = {for (final k in akun) k.uid: k.anggotaId};
+    final pemegang = {for (final a in lokal) a.id: a.akun};
     var berubah = false;
     for (final k in akun) {
       final a = k.anggotaId == null ? null : perId[k.anggotaId];
       if (a != null) {
+        // Nama ini sudah dipegang akun lain yang masih gabung: jangan sampai
+        // orang yang cuma tahu kode grup bisa menyamar jadi anggota itu.
+        final lama = pemegang[a.id];
+        if (lama != null && lama != k.uid && klaim[lama] == a.id) {
+          await _fb.hapus('laporan/$kode/anggota/${k.uid}');
+          continue;
+        }
+        pemegang[a.id] = k.uid;
         if (a.akun != k.uid || (k.avatar != null && a.avatar != k.avatar)) {
           await _anggota.hubungkanAkun(a.id, k.uid, avatar: k.avatar);
           berubah = true;
@@ -138,7 +148,7 @@ class GrupOnlineRepository {
     for (final a in lokal) {
       if (a.akun != null && !uidAda.contains(a.akun)) {
         if (a.akun == await _pengaturan.baca(kunciAdmin2)) await aturAdmin2(null);
-        await _anggota.hubungkanAkun(a.id, null);
+        if (pemegang[a.id] == a.akun) await _anggota.hubungkanAkun(a.id, null);
         berubah = true;
       }
     }
@@ -150,7 +160,7 @@ class GrupOnlineRepository {
     if (kode == null) return const [];
     final hasil = [
       for (final d in await _fb.cari('laporan/$kode', 'bayar', 'status', StatusPengajuan.menunggu.name))
-        Pengajuan.dariData(d.id, d.data),
+        ?Pengajuan.dariData(d.id, d.data),
     ]..sort((a, b) => a.dibuat.compareTo(b.dibuat));
     return hasil;
   }
@@ -161,10 +171,18 @@ class GrupOnlineRepository {
     final kode = await _pengaturan.baca(kunciKode);
     if (kode == null) return 0;
     final perId = {for (final a in anggota) a.id: a};
+    final admin2 = await _pengaturan.baca(kunciAdmin2);
     var n = 0;
     for (final d in await _fb.cari('laporan/$kode', 'bayar', 'status', StatusPengajuan.disetujui.name)) {
       final p = Pengajuan.dariData(d.id, d.data);
+      if (p == null) continue;
       final a = perId[p.anggotaId];
+      // Bayaran admin kedua sendiri, atau dari akun yang bukan pemegang nama itu:
+      // kembalikan ke bendahara untuk dicek.
+      if (p.uid == admin2 || (a != null && !p.dariAkun(a.akun))) {
+        await _fb.ubah('laporan/$kode/bayar/${p.id}', {'status': StatusPengajuan.menunggu.name});
+        continue;
+      }
       if (a != null) {
         await _transaksi.bayarIuran(anggota: a, kunci: p.periode, jenis: jenis, nominal: p.nominal, sekarang: sekarang);
         n++;

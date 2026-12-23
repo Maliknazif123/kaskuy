@@ -18,34 +18,71 @@ service cloud.firestore {
       function admin2() {
         return request.auth != null && get(/databases/$(database)/documents/laporan/$(kode)).data.get('admin2', '') == request.auth.uid;
       }
+      // Hanya kolom yang dikenal, dengan tipe dan ukuran wajar.
+      function grupSah(d) {
+        return d.keys().hasOnly(['pemilik', 'isi', 'diperbarui', 'live', 'bayarInfo', 'bayarQris', 'adaQris', 'admin2'])
+          && d.isi is string && d.isi.size() < 600000
+          && d.get('live', '') is string && d.get('live', '').size() < 200000
+          && d.get('bayarInfo', '') is string && d.get('bayarInfo', '').size() <= 500
+          && d.get('bayarQris', '') is string && d.get('bayarQris', '').size() < 400000
+          && d.get('adaQris', false) is bool
+          && d.get('admin2', '') is string && d.get('admin2', '').size() <= 128;
+      }
       allow get: if true;
       allow list: if false;
-      allow create: if request.auth != null && request.resource.data.pemilik == request.auth.uid && request.resource.data.isi.size() < 600000;
-      allow update: if request.auth != null && resource.data.pemilik == request.auth.uid && request.resource.data.pemilik == request.auth.uid && request.resource.data.isi.size() < 600000;
+      allow create: if request.auth != null && request.resource.data.pemilik == request.auth.uid && grupSah(request.resource.data);
+      allow update: if request.auth != null && resource.data.pemilik == request.auth.uid && request.resource.data.pemilik == request.auth.uid && grupSah(request.resource.data);
       allow delete: if request.auth != null && resource.data.pemilik == request.auth.uid;
 
       match /anggota/{uid} {
+        function akunSah(d) {
+          return d.keys().hasOnly(['anggotaId', 'nama', 'avatar', 'diperbarui'])
+            && (d.get('anggotaId', null) == null || d.anggotaId is int)
+            && d.nama is string && d.nama.size() <= 40
+            && d.avatar is string && d.avatar.size() <= 60
+            && (d.get('diperbarui', null) == null || d.diperbarui is timestamp);
+        }
         allow get: if request.auth != null && (request.auth.uid == uid || pemilik());
         allow list: if pemilik();
-        allow create, update: if request.auth != null && request.auth.uid == uid && request.resource.data.keys().hasOnly(['anggotaId', 'nama', 'avatar', 'diperbarui']) && request.resource.data.nama is string && request.resource.data.nama.size() <= 40 && request.resource.data.avatar.size() <= 60;
-        allow update: if pemilik() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['anggotaId']);
+        allow create, update: if request.auth != null && request.auth.uid == uid && akunSah(request.resource.data) && exists(/databases/$(database)/documents/laporan/$(kode));
+        allow update: if pemilik() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['anggotaId']) && request.resource.data.anggotaId is int;
         allow delete: if request.auth != null && (request.auth.uid == uid || pemilik());
       }
 
       match /bayar/{id} {
-        allow create: if request.auth != null && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'menunggu' && request.resource.data.bukti.size() < 460000 && get(/databases/$(database)/documents/laporan/$(kode)/anggota/$(request.auth.uid)).data.anggotaId == request.resource.data.anggotaId;
+        function bayarSah(d) {
+          return d.keys().hasOnly(['uid', 'anggotaId', 'periode', 'nominal', 'catatan', 'bukti', 'status', 'alasan', 'dibuat'])
+            && d.anggotaId is int
+            && d.nominal is int && d.nominal > 0 && d.nominal <= 1000000000
+            && d.periode is string && d.periode.matches('^[0-9]{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?$')
+            && d.catatan is string && d.catatan.size() <= 200
+            && d.bukti is string && d.bukti.size() < 460000
+            && d.get('alasan', '') == ''
+            && d.dibuat is timestamp;
+        }
+        // Kolom yang boleh diubah saat pengajuan diputuskan.
+        function putusanSah(d) {
+          return d.get('alasan', '') is string && d.get('alasan', '').size() <= 200
+            && d.get('oleh', '') is string && d.get('oleh', '').size() <= 60
+            && d.get('bukti', '') is string && d.get('bukti', '').size() < 460000;
+        }
+        allow create: if request.auth != null && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'menunggu' && bayarSah(request.resource.data) && get(/databases/$(database)/documents/laporan/$(kode)/anggota/$(request.auth.uid)).data.anggotaId == request.resource.data.anggotaId;
         allow get, list: if request.auth != null && (resource.data.uid == request.auth.uid || pemilik() || admin2());
-        allow update: if pemilik() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'alasan', 'bukti']);
-        // Admin kedua hanya boleh menerima (disetujui) atau menolak pengajuan yang masih menunggu.
-        allow update: if admin2() && resource.data.status == 'menunggu'
+        allow update: if pemilik() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'alasan', 'bukti'])
+          && request.resource.data.status in ['menunggu', 'disetujui', 'diterima', 'ditolak'] && putusanSah(request.resource.data);
+        // Admin kedua hanya boleh menerima (disetujui) atau menolak pengajuan yang masih menunggu,
+        // dan bukan pembayarannya sendiri.
+        allow update: if admin2() && resource.data.status == 'menunggu' && resource.data.uid != request.auth.uid
           && request.resource.data.status in ['disetujui', 'ditolak']
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'alasan', 'bukti', 'oleh']);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'alasan', 'bukti', 'oleh'])
+          && putusanSah(request.resource.data);
         allow delete: if request.auth != null && (pemilik() || (resource.data.uid == request.auth.uid && resource.data.status == 'menunggu'));
       }
 
       match /cadangan/{id} {
         allow get, list, delete: if pemilik();
-        allow create, update: if pemilik() && request.resource.data.isi.size() < 900000;
+        allow create, update: if pemilik() && request.resource.data.keys().hasOnly(['isi', 'dibuat'])
+          && request.resource.data.isi is string && request.resource.data.isi.size() < 900000;
       }
     }
   }

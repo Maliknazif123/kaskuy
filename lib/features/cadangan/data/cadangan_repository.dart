@@ -13,6 +13,7 @@ import 'package:intl/intl.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/format/tanggal.dart';
+import '../../../core/online/firebase_rest.dart';
 import '../../../core/providers.dart';
 import '../../beranda/domain/statistik.dart';
 import '../../iuran/domain/periode.dart';
@@ -30,12 +31,34 @@ class CadanganRepository {
   static String namaFileBackup(DateTime t) => 'kaskuy-backup-${_stempel(t)}.json';
   static String namaFileExcel(DateTime t) => 'kaskuy-${_stempel(t)}.xlsx';
 
+  /// Kunci akun online. Siapa pun yang memegangnya bisa menguasai grup online,
+  /// jadi tidak pernah ikut ke file backup (pindah HP pakai kode pemulihan).
+  static const _rahasia = {FirebaseRest.kunciRefresh, FirebaseRest.kunciUid};
+
+  /// Pengaturan yang hanya berlaku kalau akun onlinenya ada.
+  static const _butuhAkun = {
+    'online_kode',
+    'online_terakhir',
+    'admin2_uid',
+    'admin2_nama',
+    'cadangan_online_terakhir',
+    'pemulihan_disimpan',
+  };
+
+  static Map<String, Object?> _tanpaRahasia(Map<String, Object?> grup) => {
+    ...grup,
+    'pengaturan': [
+      for (final p in grup['pengaturan']! as List<Map<String, dynamic>>)
+        if (!_rahasia.contains(p['kunci'])) p,
+    ],
+  };
+
   /// Isi file backup (JSON) berisi data database ini saja (format versi 1).
   Future<Uint8List> buatBackup(DateTime sekarang) async => _keBytes({
     'aplikasi': penanda,
     'versi': 1,
     'dibuat': sekarang.toIso8601String(),
-    ...await isiGrup(_db),
+    ..._tanpaRahasia(await isiGrup(_db)),
   });
 
   /// Memulihkan file backup ke database ini. Data sekarang akan DIGANTI.
@@ -48,7 +71,8 @@ class CadanganRepository {
   static Uint8List _keBytes(Map<String, Object?> isi) =>
       Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent(' ').convert(isi)));
 
-  /// Data satu grup (satu database).
+  /// Data satu grup (satu database), termasuk kunci akun online.
+  /// Untuk file yang keluar dari HP pakai [buatBackup] atau [buatBackupSemua].
   static Future<Map<String, Object?>> isiGrup(AppDatabase db) async => {
     'pengaturan': [for (final p in await db.select(db.pengaturan).get()) p.toJson()],
     'anggota': [for (final a in await db.select(db.anggota).get()) a.toJson()],
@@ -61,7 +85,7 @@ class CadanganRepository {
     'aplikasi': penanda,
     'versi': versiBackup,
     'dibuat': sekarang.toIso8601String(),
-    'grup': {for (final e in grup.entries) e.key: await isiGrup(e.value)},
+    'grup': {for (final e in grup.entries) e.key: _tanpaRahasia(await isiGrup(e.value))},
   });
 
   /// Baca file backup: slot grup → datanya. File versi 1 (satu grup) memakai slot kosong ''.
@@ -101,16 +125,32 @@ class CadanganRepository {
   }
 
   /// Ganti isi satu database dengan data grup dari backup.
+  ///
+  /// File backup tidak memuat kunci akun online. Kalau HP ini memang pemegang
+  /// grup online yang sama, akunnya dipertahankan. Kalau bukan, grup dipulihkan
+  /// tanpa status online (sambungkan lagi dengan kode pemulihan).
   static Future<void> pulihkanGrup(AppDatabase db, Map<String, dynamic> data) async {
     final d = _uraikan(data);
     await db.transaction(() async {
+      final lama = {for (final p in await db.select(db.pengaturan).get()) p.kunci: p};
+      final baru = {for (final p in d.p) if (p.kunci != 'grup_aktif') p.kunci: p};
+      if (!baru.containsKey(FirebaseRest.kunciRefresh)) {
+        final kode = baru['online_kode']?.nilai;
+        if (kode != null && kode == lama['online_kode']?.nilai) {
+          for (final k in _rahasia) {
+            if (lama[k] case final p?) baru[k] = p;
+          }
+        } else {
+          baru.removeWhere((k, _) => _butuhAkun.contains(k));
+        }
+      }
       await db.hapusSemua();
       await db.batch((b) {
         b.insertAll(db.anggota, d.a);
         b.insertAll(db.transaksi, d.t);
         b.insertAll(db.undian, d.u);
         // Tema & grup yang dibuka tidak ikut ditimpa dari HP lama.
-        b.insertAllOnConflictUpdate(db.pengaturan, [for (final p in d.p) if (p.kunci != 'grup_aktif') p]);
+        b.insertAllOnConflictUpdate(db.pengaturan, baru.values.toList());
       });
     });
   }
