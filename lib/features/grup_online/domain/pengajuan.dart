@@ -5,6 +5,8 @@
 
 import 'dart:convert';
 
+import '../../../core/database/app_database.dart';
+
 final _polaPeriode = RegExp(r'^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$');
 
 String _teks(Object? v) => v is String ? v : '';
@@ -69,8 +71,8 @@ class Pengajuan {
   /// Nama admin kedua yang menerima/menolak. Kosong kalau bendahara sendiri.
   final String oleh;
 
-  /// Dikirim dari akun yang terhubung ke anggota ini (atau anggotanya belum terhubung).
-  bool dariAkun(String? akun) => akun == null || akun == uid;
+  /// Dikirim dari akun yang sudah disetujui bendahara untuk anggota ini.
+  bool dariAkun(String? akun) => akun == uid;
 
   /// Null kalau datanya rusak (tipe salah, periode ngawur, nominal tidak masuk akal).
   static Pengajuan? dariData(String id, Map<String, Object?> d) {
@@ -109,4 +111,15 @@ class AkunAnggota {
     if (anggotaId is! int? || avatar is! String?) return null;
     return AkunAnggota(uid: uid, anggotaId: anggotaId, nama: _teks(d['nama']).trim(), avatar: avatar);
   }
+}
+
+/// Akun yang minta masuk grup dan belum disetujui bendahara.
+class PermintaanGabung {
+  const PermintaanGabung({required this.akun, this.untuk});
+  final AkunAnggota akun;
+
+  /// Anggota di daftar yang dia akui sebagai dirinya. Null kalau mendaftar nama baru.
+  final AnggotaData? untuk;
+
+  String get nama => untuk?.nama ?? akun.nama;
 }

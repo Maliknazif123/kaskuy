@@ -47,7 +47,7 @@ class FirestorePalsu {
         final anak = [
           for (final k in dokumen.keys)
             if (k.startsWith('$jalur/') && k.split('/').length == jalur.split('/').length + 1) _doc(k),
-        ];
+        ].take(300).toList();
         if (anak.isNotEmpty || jalur.split('/').length.isOdd) return http.Response(jsonEncode({'documents': anak}), 200);
         return http.Response(jsonEncode({'error': {'message': 'NOT_FOUND'}}), 404);
       case 'PATCH':

@@ -11,7 +11,10 @@ import 'laporan.dart';
 const pemisahCsv = ';';
 
 String _sel(Object? nilai) {
-  final s = nilai?.toString() ?? '';
+  var s = nilai?.toString() ?? '';
+  // Nama atau catatan yang diawali = + - @ dibaca Excel sebagai rumus.
+  // Tanda kutip di depan membuatnya tetap teks. Angka tidak diubah.
+  if (nilai is String && s != '-' && s.startsWith(RegExp(r'[=+\-@\t\r]'))) s = "'$s";
   if (s.contains(pemisahCsv) || s.contains('"') || s.contains('\n') || s.contains('\r')) {
     return '"${s.replaceAll('"', '""')}"';
   }

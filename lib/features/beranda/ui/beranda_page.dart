@@ -44,7 +44,7 @@ class BerandaPage extends ConsumerWidget {
     final streak = hitungStreak(anggota, semua, grup.periode, sekarang);
     final persen = persenTarget(saldo, grup.target);
     final teks = Theme.of(context).textTheme;
-    final menunggu = ref.watch(sinkronGrupProvider).menunggu.length;
+    final menunggu = ref.watch(sinkronGrupProvider).jumlah;
 
     final (status, latarStatus, teksStatus) = saldo < 0
         ? ('MINUS', warnaOranye, warnaHitam)
@@ -100,7 +100,7 @@ class BerandaPage extends ConsumerWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        '$menunggu pembayaran menunggu konfirmasi',
+                        '$menunggu hal menunggu konfirmasi',
                         style: const TextStyle(color: warnaHitam, fontWeight: FontWeight.w700),
                       ),
                     ),

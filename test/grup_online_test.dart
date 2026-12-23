@@ -140,6 +140,13 @@ void main() {
       );
     }
 
+    Future<void> setujuiSemua() async {
+      final hasil = await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first);
+      for (final p in hasil.permintaan) {
+        await bendahara.terimaGabung(p, sejakBaru: '2026-12');
+      }
+    }
+
     test('kocok arisan live: siaran sampai ke anggota dan tidak hilang saat unggah ulang', () async {
       final kode = await siapkanGrup();
       final peserta = [const PesertaRoda(id: 1, nama: 'Raka', warna: 1), const PesertaRoda(id: 2, nama: 'Nadia', warna: 2)];
@@ -194,10 +201,13 @@ void main() {
         body: '{"fields":{"anggotaId":{"nullValue":null},"nama":{"stringValue":"Bima"},"avatar":{"stringValue":"v1:2.2.2.2.2.2.2.2.2.2"}}}',
       );
 
-      // Bendahara menarik: Raka terhubung, Bima otomatis ditambahkan.
+      // Bendahara menarik lalu menyetujui: Raka terhubung, Bima ditambahkan.
       server.uid = 'bendahara';
-      final berubah = await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first, sejakBaru: '2026-12');
-      expect(berubah, isTrue);
+      final hasil = await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first);
+      expect(hasil.permintaan.map((p) => (p.nama, p.untuk?.id)), unorderedEquals([('Raka', idRaka), ('Bima', null)]));
+      // Belum disetujui: belum ada yang terhubung.
+      expect((await anggotaB.pantauSemua().first).single.akun, isNull);
+      await setujuiSemua();
       final lokal = await anggotaB.pantauSemua().first;
       expect(lokal.map((a) => a.nama), ['Raka', 'Bima']);
       expect(lokal.first.akun, 'hp-raka');
@@ -229,7 +239,7 @@ void main() {
       await anggota.keluar();
       expect(await anggota.pantauPeran().first, isNull);
       server.uid = 'bendahara';
-      await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first, sejakBaru: '2026-12');
+      await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first);
       expect((await anggotaB.pantauSemua().first).first.akun, isNull);
     });
 
@@ -248,7 +258,7 @@ void main() {
 
       // Bendahara menjadikan Raka admin kedua.
       server.uid = 'bendahara';
-      await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first, sejakBaru: '2026-12');
+      await setujuiSemua();
       await bendahara.aturAdmin2('hp-raka', nama: 'Raka');
       expect(server.dokumen['laporan/$kode']!['admin2'], 'hp-raka');
 
@@ -303,7 +313,7 @@ void main() {
       final menunggu = await bendahara.pengajuanMenunggu();
       expect(menunggu.map((p) => p.id), unorderedEquals(['asli', 'foto']));
       expect(menunggu.firstWhere((p) => p.id == 'foto').bukti, '');
-      await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first, sejakBaru: '2026-12');
+      await setujuiSemua();
       expect((await anggotaB.pantauSemua().first).single.akun, 'hp-raka');
       expect(
         await bendahara.catatDariAdmin2(anggota: await anggotaB.pantauSemua().first, jenis: JenisPeriode.bulanan, sekarang: kini),
@@ -315,12 +325,14 @@ void main() {
       final kode = await siapkanGrup();
       final id = (await anggotaB.pantauSemua().first).single.id;
       Future<AnggotaData> sinkron() async {
-        await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first, sejakBaru: '2026-12');
+        await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first);
         return (await anggotaB.pantauSemua().first).single;
       }
 
       server.uid = 'bendahara';
       server.dokumen['laporan/$kode/anggota/hp-raka'] = {'anggotaId': id, 'nama': 'Raka', 'avatar': 'v1:1'};
+      expect((await sinkron()).akun, isNull);
+      await setujuiSemua();
       expect((await sinkron()).akun, 'hp-raka');
       for (final palsu in ['aa-asing', 'zz-asing']) {
         server.dokumen['laporan/$kode/anggota/$palsu'] = {'anggotaId': id, 'nama': 'Raka', 'avatar': 'v1:2'};
@@ -337,7 +349,17 @@ void main() {
       // Raka ganti HP: akun lama keluar, akun barunya diterima.
       server.dokumen.remove('laporan/$kode/anggota/hp-raka');
       server.dokumen['laporan/$kode/anggota/hp-baru'] = {'anggotaId': id, 'nama': 'Raka', 'avatar': 'v1:1'};
+      expect((await sinkron()).akun, isNull);
+      await setujuiSemua();
       expect((await sinkron()).akun, 'hp-baru');
+
+      // Dikeluarkan lalu mencoba masuk lagi: cuma jadi permintaan, dan bisa ditolak.
+      await bendahara.putuskan((await anggotaB.pantauSemua().first).single);
+      server.dokumen['laporan/$kode/anggota/hp-baru'] = {'anggotaId': id, 'nama': 'Raka', 'avatar': 'v1:1'};
+      final minta = (await bendahara.tarikAnggota(lokal: await anggotaB.pantauSemua().first)).permintaan.single;
+      expect((await anggotaB.pantauSemua().first).single.akun, isNull);
+      await bendahara.tolakGabung(minta);
+      expect(server.dokumen.containsKey('laporan/$kode/anggota/hp-baru'), isFalse);
     });
 
     test('backup online dan kode pemulihan memulihkan data di HP baru', () async {
@@ -383,15 +405,25 @@ void main() {
       final ringkasan = buatRingkasanOnline(grup: grupA, anggota: [orang(1, 'Raka')], semua: const [], sekarang: kini);
       await expectLater(bendahara.unggah(ringkasan, kini), throwsA(isA<GrupOnlineMati>()));
       expect(await bendahara.kode(), isNull);
-      expect(server.dokumen.keys.where((k) => k.startsWith('laporan/')), isEmpty);
+      expect(server.dokumen.values.single['isi'], '');
     });
 
     test('matikan grup menghapus semua data di server', () async {
       final kode = await siapkanGrup();
       server.dokumen['laporan/$kode/anggota/x'] = {'anggotaId': 1, 'nama': 'Raka'};
       server.dokumen['laporan/$kode/cadangan/utama'] = {'isi': 'x'};
+      server.dokumen['laporan/$kode']!['bayarQris'] = 'UVJJUw==';
+      // Lebih banyak dari satu halaman jawaban server (300).
+      for (var i = 0; i < 650; i++) {
+        server.dokumen['laporan/$kode/bayar/b$i'] = bayarPalsu('x', 1);
+      }
       await bendahara.matikan();
-      expect(server.dokumen, isEmpty);
+      // Tinggal dokumen kosong milik bendahara, supaya kodenya tidak bisa diambil orang.
+      expect(server.dokumen, {
+        'laporan/$kode': {'pemilik': 'bendahara', 'isi': ''},
+      });
+      await expectLater(anggota.ambilGrup(kode), throwsA(isA<GagalOnline>().having((e) => e.kode, 'kode', 404)));
+      await expectLater(anggota.ambilGrupDanLive(kode), throwsA(isA<GagalOnline>().having((e) => e.kode, 'kode', 404)));
       expect(await bendahara.kode(), isNull);
     });
   });
@@ -399,7 +431,7 @@ void main() {
   test('periode yang bisa diajukan melewati yang lunas dan yang sedang menunggu', () {
     final r = RingkasanGrup.dariJson(
       jsonRingkasan(
-        buatRingkasanOnline(grup: grupA, anggota: [orang(1, 'Raka')], semua: [iuran(1, 1, '2026-10', DateTime(2026, 10, 2))], sekarang: kini),
+        buatRingkasanOnline(grup: grupA, anggota: [orang(1, 'Raka', akun: 'u1')], semua: [iuran(1, 1, '2026-10', DateTime(2026, 10, 2))], sekarang: kini),
       ),
     );
     final data = DataGrupSaya(

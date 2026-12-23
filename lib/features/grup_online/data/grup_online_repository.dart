@@ -4,8 +4,8 @@
 // - laporan/{kode}: ringkasan JSON (saldo, status iuran, avatar, transaksi terbaru).
 // - Anggota menulis sendiri laporan/{kode}/anggota/{uid} saat gabung, dan
 //   laporan/{kode}/bayar/{id} saat menekan "Aku sudah bayar".
-// Bendahara menarik keduanya: anggota baru otomatis masuk daftar, pengajuan bayar
-// tinggal diterima atau ditolak.
+// Bendahara menarik keduanya: permintaan gabung dan pengajuan bayar tinggal
+// diterima atau ditolak.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -108,51 +108,70 @@ class GrupOnlineRepository {
   DateTime jamServer() => _fb.jamServer();
 
   /// Tarik akun anggota yang gabung, lalu cocokkan dengan daftar anggota di HP.
-  /// Anggota yang mendaftar dengan nama baru otomatis ditambahkan.
-  /// Mengembalikan true kalau ada yang berubah (perlu unggah ulang ringkasan).
-  Future<bool> tarikAnggota({required List<AnggotaData> lokal, required String sejakBaru}) async {
+  ///
+  /// Kolom anggotaId di server ditulis sendiri oleh yang gabung, jadi cuma
+  /// permintaan: akun baru terhubung setelah bendahara menyetujui ([terimaGabung]).
+  /// `berubah` true kalau ringkasan perlu diunggah ulang.
+  Future<({bool berubah, List<PermintaanGabung> permintaan})> tarikAnggota({required List<AnggotaData> lokal}) async {
     final kode = await _pengaturan.baca(kunciKode);
-    if (kode == null) return false;
+    if (kode == null) return (berubah: false, permintaan: const <PermintaanGabung>[]);
     final akun = [for (final d in await _fb.daftar('laporan/$kode/anggota')) ?AkunAnggota.dariData(d.id, d.data)];
     final perId = {for (final a in lokal) a.id: a};
+    final perAkun = {for (final a in lokal) if (a.akun != null) a.akun!: a};
     final klaim = {for (final k in akun) k.uid: k.anggotaId};
-    final pemegang = {for (final a in lokal) a.id: a.akun};
+    final permintaan = <PermintaanGabung>[];
     var berubah = false;
     for (final k in akun) {
-      final a = k.anggotaId == null ? null : perId[k.anggotaId];
-      if (a != null) {
-        // Nama ini sudah dipegang akun lain yang masih gabung: jangan sampai
-        // orang yang cuma tahu kode grup bisa menyamar jadi anggota itu.
-        final lama = pemegang[a.id];
-        if (lama != null && lama != k.uid && klaim[lama] == a.id) {
-          await _fb.hapus('laporan/$kode/anggota/${k.uid}');
-          continue;
-        }
-        pemegang[a.id] = k.uid;
-        if (a.akun != k.uid || (k.avatar != null && a.avatar != k.avatar)) {
-          await _anggota.hubungkanAkun(a.id, k.uid, avatar: k.avatar);
+      final milik = perAkun[k.uid];
+      if (milik != null && (k.anggotaId == null || k.anggotaId == milik.id)) {
+        if (k.anggotaId == null) await _fb.ubah('laporan/$kode/anggota/${k.uid}', {'anggotaId': milik.id});
+        if (k.avatar != null && milik.avatar != k.avatar) {
+          await _anggota.ubahAvatar(milik.id, k.avatar);
           berubah = true;
         }
         continue;
       }
-      // Nama baru (atau anggotanya sudah dihapus bendahara): tambahkan otomatis,
-      // kecuali akun ini sudah terhubung ke anggota lain.
-      if (lokal.any((x) => x.akun == k.uid) || k.nama.isEmpty) continue;
-      final nama = k.nama.length > 40 ? k.nama.substring(0, 40) : k.nama;
-      final id = await _anggota.tambah(nama, sejak: sejakBaru, avatar: k.avatar, akun: k.uid);
-      await _fb.ubah('laporan/$kode/anggota/${k.uid}', {'anggotaId': id});
-      berubah = true;
+      final a = perId[k.anggotaId];
+      // Nama ini sudah dipegang akun lain yang masih gabung: jangan sampai
+      // orang yang cuma tahu kode grup bisa menyamar jadi anggota itu.
+      if (a?.akun != null && klaim[a!.akun] == a.id) {
+        await _fb.hapus('laporan/$kode/anggota/${k.uid}');
+        continue;
+      }
+      if (a == null && k.nama.isEmpty) continue;
+      permintaan.add(PermintaanGabung(akun: k, untuk: a));
     }
     // Akun yang sudah keluar grup: lepas tandanya.
-    final uidAda = {for (final k in akun) k.uid};
     for (final a in lokal) {
-      if (a.akun != null && !uidAda.contains(a.akun)) {
+      if (a.akun != null && !klaim.containsKey(a.akun)) {
         if (a.akun == await _pengaturan.baca(kunciAdmin2)) await aturAdmin2(null);
-        if (pemegang[a.id] == a.akun) await _anggota.hubungkanAkun(a.id, null);
+        await _anggota.hubungkanAkun(a.id, null);
         berubah = true;
       }
     }
-    return berubah;
+    return (berubah: berubah, permintaan: permintaan);
+  }
+
+  /// Setujui permintaan gabung: hubungkan ke anggota yang dipilih, atau tambahkan nama baru.
+  Future<void> terimaGabung(PermintaanGabung p, {required String sejakBaru}) async {
+    final kode = await _pengaturan.baca(kunciKode);
+    if (kode == null) throw const GrupOnlineMati();
+    final uid = p.akun.uid;
+    for (final a in await _anggota.pantauSemua().first) {
+      if (a.akun == uid) await _anggota.hubungkanAkun(a.id, null);
+    }
+    if (p.untuk case final a?) {
+      await _anggota.hubungkanAkun(a.id, uid, avatar: p.akun.avatar);
+      return;
+    }
+    final nama = p.akun.nama.length > 40 ? p.akun.nama.substring(0, 40) : p.akun.nama;
+    final id = await _anggota.tambah(nama, sejak: sejakBaru, avatar: p.akun.avatar, akun: uid);
+    await _fb.ubah('laporan/$kode/anggota/$uid', {'anggotaId': id});
+  }
+
+  Future<void> tolakGabung(PermintaanGabung p) async {
+    final kode = await _pengaturan.baca(kunciKode);
+    if (kode != null) await _fb.hapus('laporan/$kode/anggota/${p.akun.uid}');
   }
 
   Future<List<Pengajuan>> pengajuanMenunggu() async {
@@ -218,17 +237,26 @@ class GrupOnlineRepository {
   }
 
   /// Matikan grup online: hapus semua data di server. Link lama tidak bisa dibuka.
+  ///
+  /// Dokumen grupnya dikosongkan, bukan dihapus: kalau dihapus, orang yang masih
+  /// punya kodenya bisa membuat ulang grup itu dan memasang QRIS miliknya.
   Future<void> matikan() async {
     final kode = await _pengaturan.baca(kunciKode);
     if (kode != null) {
       for (final koleksi in ['anggota', 'bayar']) {
-        for (final d in await _fb.daftar('laporan/$kode/$koleksi')) {
-          await _fb.hapus('laporan/$kode/$koleksi/${d.id}');
+        // Server memberi paling banyak 300 dokumen sekali minta, jadi ulangi sampai habis.
+        while (true) {
+          final sisa = await _fb.daftar('laporan/$kode/$koleksi');
+          if (sisa.isEmpty) break;
+          for (final d in sisa) {
+            await _fb.hapus('laporan/$kode/$koleksi/${d.id}');
+          }
         }
       }
       // Backup online cuma satu dokumen (koleksinya tidak boleh di-list).
       await _fb.hapus('laporan/$kode/cadangan/utama');
-      await _fb.hapus('laporan/$kode');
+      final masuk = await _fb.masuk();
+      await _fb.tulis('laporan/$kode', {'pemilik': masuk.uid, 'isi': ''});
     }
     for (final a in await _anggota.pantauSemua().first) {
       if (a.akun != null) await _anggota.hubungkanAkun(a.id, null);

@@ -55,6 +55,17 @@ void main() {
     expect(baris[13], startsWith('Nadia;Lunas;Belum'));
     expect(baris[14], startsWith('Raka;-;Belum'));
     expect(namaFileCsv(DateTime(2026, 12)), 'rekap-kas-2026-12.csv');
+
+    // Nama yang mirip rumus tidak boleh dijalankan Excel.
+    final jahat = buatCsvBulanan(
+      laporan: l,
+      namaGrup: '=1+1',
+      jenis: JenisPeriode.mingguan,
+      namaAnggota: {1: '=HYPERLINK("http://x")'},
+    );
+    expect(jahat, contains("Rekap kas;'=1+1"));
+    expect(jahat, contains("\"'=HYPERLINK("));
+    expect(jahat, isNot(contains(';=')));
   });
 
   test('laporan Desember', () {

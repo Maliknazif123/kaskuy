@@ -32,7 +32,7 @@ class GabungRepository {
   Future<RingkasanGrup> ambilGrup(String kode, {bool simpan = false}) async {
     final d = await _fb.ambil('laporan/$kode', login: false);
     final isi = d?.data['isi'];
-    if (isi is! String) throw GagalOnline('Grup tidak ditemukan. Cek lagi kodenya atau minta link baru.', kode: 404);
+    if (isi is! String || isi.isEmpty) throw GagalOnline('Grup tidak ditemukan. Cek lagi kodenya atau minta link baru.', kode: 404);
     if (simpan) await _pengaturan.simpan(kunciCache, isi);
     return RingkasanGrup.dariJson(isi);
   }
@@ -42,7 +42,7 @@ class GabungRepository {
   Future<InfoGrupOnline> ambilGrupDanLive(String kode) async {
     final d = await _fb.ambilKolom('laporan/$kode', ['isi', 'live', 'bayarInfo', 'adaQris', 'admin2'], login: false);
     final isi = d?.data['isi'];
-    if (isi is! String) throw GagalOnline('Grup tidak ditemukan. Cek lagi kodenya atau minta link baru.', kode: 404);
+    if (isi is! String || isi.isEmpty) throw GagalOnline('Grup tidak ditemukan. Cek lagi kodenya atau minta link baru.', kode: 404);
     await _pengaturan.simpan(kunciCache, isi);
     return InfoGrupOnline(
       ringkasan: RingkasanGrup.dariJson(isi),
