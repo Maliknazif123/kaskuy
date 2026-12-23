@@ -157,6 +157,8 @@ void main() {
       }
       if (anggotaMode) {
         final grup = (await PengaturanRepository(db).pantauGrup().first)!;
+        // Salsa sudah disetujui bendahara.
+        await AnggotaRepository(db).hubungkanAkun(anggota[3].id, 'u3');
         final ringkasan = RingkasanGrup.dariJson(
           jsonRingkasan(
             buatRingkasanOnline(

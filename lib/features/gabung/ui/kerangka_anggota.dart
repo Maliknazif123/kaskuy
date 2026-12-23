@@ -367,7 +367,7 @@ class _BerandaAnggota extends StatelessWidget {
     final (judul, sub, warna) = switch (true) {
       _ when saya == null => (
         'Tunggu sebentar ya',
-        'Bendahara perlu membuka aplikasinya dulu supaya namamu masuk daftar. Tarik ke bawah untuk cek lagi.',
+        'Bendahara perlu menyetujui kamu masuk grup dulu. Tarik ke bawah untuk cek lagi.',
         warnaKuning,
       ),
       _ when lunas => ('Kamu sudah lunas ${r.satuan} ini 🎉', 'Makasih udah tertib bayar kas!', warnaLime),

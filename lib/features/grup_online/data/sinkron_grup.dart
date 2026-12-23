@@ -23,14 +23,27 @@ import '../domain/ringkasan_online.dart';
 import 'grup_online_repository.dart';
 
 class StatusSinkron {
-  const StatusSinkron({this.sibuk = false, this.menunggu = const [], this.galat});
+  const StatusSinkron({this.sibuk = false, this.menunggu = const [], this.permintaan = const [], this.galat});
   final bool sibuk;
   final List<Pengajuan> menunggu;
+
+  /// Yang minta gabung dan belum disetujui.
+  final List<PermintaanGabung> permintaan;
   final String? galat;
 
-  StatusSinkron salin({bool? sibuk, List<Pengajuan>? menunggu, String? galat, bool hapusGalat = false}) => StatusSinkron(
+  /// Semua yang perlu dicek bendahara.
+  int get jumlah => menunggu.length + permintaan.length;
+
+  StatusSinkron salin({
+    bool? sibuk,
+    List<Pengajuan>? menunggu,
+    List<PermintaanGabung>? permintaan,
+    String? galat,
+    bool hapusGalat = false,
+  }) => StatusSinkron(
     sibuk: sibuk ?? this.sibuk,
     menunggu: menunggu ?? this.menunggu,
+    permintaan: permintaan ?? this.permintaan,
     galat: hapusGalat ? null : (galat ?? this.galat),
   );
 }
@@ -111,11 +124,9 @@ class SinkronGrup extends Notifier<StatusSinkron> {
       final grup = ref.read(grupProvider).value;
       final repo = ref.read(grupOnlineRepositoryProvider);
       if (grup != null) {
-        final berubah = await repo.tarikAnggota(
-          lokal: await ref.read(anggotaRepositoryProvider).pantauSemua().first,
-          sejakBaru: kunciPeriode(ref.read(jamProvider)(), grup.periode),
-        );
-        if (berubah) await unggah();
+        final hasil = await repo.tarikAnggota(lokal: await ref.read(anggotaRepositoryProvider).pantauSemua().first);
+        state = state.salin(permintaan: hasil.permintaan);
+        if (hasil.berubah) await unggah();
         // Pembayaran yang sudah diterima admin kedua: catat di HP ini.
         await repo.catatDariAdmin2(
           anggota: await ref.read(anggotaRepositoryProvider).pantauSemua().first,
@@ -128,6 +139,23 @@ class SinkronGrup extends Notifier<StatusSinkron> {
       state = state.salin(sibuk: false, galat: '$e');
     }
   }
+
+  Future<void> terimaGabung(PermintaanGabung p) async {
+    final grup = ref.read(grupProvider).value!;
+    await ref
+        .read(grupOnlineRepositoryProvider)
+        .terimaGabung(p, sejakBaru: kunciPeriode(ref.read(jamProvider)(), grup.periode));
+    _buangPermintaan(p);
+    await unggah();
+  }
+
+  Future<void> tolakGabung(PermintaanGabung p) async {
+    await ref.read(grupOnlineRepositoryProvider).tolakGabung(p);
+    _buangPermintaan(p);
+  }
+
+  void _buangPermintaan(PermintaanGabung p) =>
+      state = state.salin(permintaan: [...state.permintaan]..removeWhere((x) => x.akun.uid == p.akun.uid));
 
   Future<void> terima(Pengajuan p) async {
     final grup = ref.read(grupProvider).value!;

@@ -32,7 +32,7 @@ class GabungRepository {
   Future<RingkasanGrup> ambilGrup(String kode, {bool simpan = false}) async {
     final d = await _fb.ambil('laporan/$kode', login: false);
     final isi = d?.data['isi'];
-    if (isi is! String) throw GagalOnline('Grup tidak ditemukan. Cek lagi kodenya atau minta link baru.', kode: 404);
+    if (isi is! String || isi.isEmpty) throw GagalOnline('Grup tidak ditemukan. Cek lagi kodenya atau minta link baru.', kode: 404);
     if (simpan) await _pengaturan.simpan(kunciCache, isi);
     return RingkasanGrup.dariJson(isi);
   }
@@ -42,7 +42,7 @@ class GabungRepository {
   Future<InfoGrupOnline> ambilGrupDanLive(String kode) async {
     final d = await _fb.ambilKolom('laporan/$kode', ['isi', 'live', 'bayarInfo', 'adaQris', 'admin2'], login: false);
     final isi = d?.data['isi'];
-    if (isi is! String) throw GagalOnline('Grup tidak ditemukan. Cek lagi kodenya atau minta link baru.', kode: 404);
+    if (isi is! String || isi.isEmpty) throw GagalOnline('Grup tidak ditemukan. Cek lagi kodenya atau minta link baru.', kode: 404);
     await _pengaturan.simpan(kunciCache, isi);
     return InfoGrupOnline(
       ringkasan: RingkasanGrup.dariJson(isi),
@@ -62,10 +62,16 @@ class GabungRepository {
   // ---- Admin kedua ----
 
   /// Pengajuan yang menunggu dicek (hanya bisa dibaca admin kedua & bendahara).
-  Future<List<Pengajuan>> pengajuanMenunggu(String kode) async => [
-    for (final d in await _fb.cari('laporan/$kode', 'bayar', 'status', StatusPengajuan.menunggu.name))
-      Pengajuan.dariData(d.id, d.data),
-  ]..sort((a, b) => a.dibuat.compareTo(b.dibuat));
+  /// Bayaran admin kedua sendiri tidak ikut: itu dicek bendahara.
+  Future<List<Pengajuan>> pengajuanMenunggu(String kode) async {
+    final saya = (await _fb.masuk()).uid;
+    return [
+      for (final d in await _fb.cari('laporan/$kode', 'bayar', 'status', StatusPengajuan.menunggu.name))
+        ?Pengajuan.dariData(d.id, d.data),
+    ]
+      ..removeWhere((p) => p.uid == saya)
+      ..sort((a, b) => a.dibuat.compareTo(b.dibuat));
+  }
 
   /// Admin kedua menerima: HP bendahara yang nanti mencatat iurannya.
   Future<void> setujuiSebagaiAdmin(String kode, String id, {required String oleh}) =>
@@ -140,7 +146,7 @@ class GabungRepository {
   Future<List<Pengajuan>> pengajuanSaya(String kode) async {
     final masuk = await _fb.masuk();
     return [
-      for (final d in await _fb.cari('laporan/$kode', 'bayar', 'uid', masuk.uid)) Pengajuan.dariData(d.id, d.data),
+      for (final d in await _fb.cari('laporan/$kode', 'bayar', 'uid', masuk.uid)) ?Pengajuan.dariData(d.id, d.data),
     ]..sort((a, b) => b.dibuat.compareTo(a.dibuat));
   }
 

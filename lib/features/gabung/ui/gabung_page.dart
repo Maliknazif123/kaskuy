@@ -162,7 +162,7 @@ class _GabungPageState extends ConsumerState<GabungPage> {
                     contentPadding: EdgeInsets.zero,
                     secondary: Icon(Icons.person_add_alt),
                     title: Text('Namaku belum ada'),
-                    subtitle: Text('Daftar sendiri, nanti otomatis masuk daftar bendahara'),
+                    subtitle: Text('Daftar sendiri, nanti disetujui bendahara'),
                   ),
                 ],
               ),

@@ -248,12 +248,12 @@ class _GrupOnlinePageState extends ConsumerState<GrupOnlinePage> {
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   leading: Badge(
-                    isLabelVisible: sinkron.menunggu.isNotEmpty,
-                    label: Text('${sinkron.menunggu.length}'),
+                    isLabelVisible: sinkron.jumlah > 0,
+                    label: Text('${sinkron.jumlah}'),
                     child: const Icon(Icons.fact_check_outlined),
                   ),
-                  title: const Text('Konfirmasi pembayaran', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(sinkron.menunggu.isEmpty ? 'Belum ada yang menunggu' : '${sinkron.menunggu.length} menunggu dicek'),
+                  title: const Text('Konfirmasi gabung & bayar', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(sinkron.jumlah == 0 ? 'Belum ada yang menunggu' : '${sinkron.jumlah} menunggu dicek'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KonfirmasiPage())),
                 ),

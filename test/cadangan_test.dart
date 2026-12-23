@@ -8,6 +8,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:kasin/core/database/app_database.dart';
 import 'package:kasin/features/cadangan/data/cadangan_repository.dart';
 import 'package:kasin/features/iuran/domain/periode.dart';
+import 'package:kasin/features/pengaturan/data/pengaturan_repository.dart';
 import 'package:kasin/features/perkenalan/ui/mulai_page.dart';
 
 void main() {
@@ -26,6 +27,40 @@ void main() {
     expect(await baru.select(baru.transaksi).get(), await asal.select(asal.transaksi).get());
     expect(await baru.select(baru.undian).get(), await asal.select(asal.undian).get());
     expect(await baru.select(baru.pengaturan).get(), await asal.select(asal.pengaturan).get());
+  });
+
+  test('file backup tidak memuat kunci akun online', () async {
+    AppDatabase buat() {
+      final db = AppDatabase.untukTes(NativeDatabase.memory());
+      addTearDown(db.close);
+      return db;
+    }
+
+    final asal = buat();
+    await isiDataContoh(asal, kini);
+    final p = PengaturanRepository(asal);
+    await p.simpan('online_refresh', 'KUNCI-RAHASIA');
+    await p.simpan('online_uid', 'UID-BENDAHARA');
+    await p.simpan('online_kode', 'grup12345678');
+    for (final isi in [
+      await CadanganRepository(asal).buatBackup(kini),
+      await CadanganRepository.buatBackupSemua({'kas': asal}, kini),
+    ]) {
+      expect(utf8.decode(isi), isNot(contains('KUNCI-RAHASIA')));
+      expect(utf8.decode(isi), isNot(contains('UID-BENDAHARA')));
+
+      // HP yang sama: tetap tersambung ke grup online.
+      await CadanganRepository(asal).pulihkan(isi);
+      expect(await p.baca('online_refresh'), 'KUNCI-RAHASIA');
+      expect(await p.baca('online_uid'), 'UID-BENDAHARA');
+      expect(await p.baca('online_kode'), 'grup12345678');
+
+      // HP lain: datanya pulih, tapi tidak mengaku punya grup online.
+      final lain = buat();
+      await CadanganRepository(lain).pulihkan(isi);
+      expect(await lain.select(lain.transaksi).get(), await asal.select(asal.transaksi).get());
+      expect(await PengaturanRepository(lain).baca('online_kode'), isNull);
+    }
   });
 
   test('file lain ditolak dan data lama tetap aman', () async {

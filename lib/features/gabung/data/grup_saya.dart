@@ -52,7 +52,11 @@ class DataGrupSaya {
     admin2: admin2,
   );
 
-  AnggotaRingkas? get saya => ringkasan.cariAnggota(akun?.anggotaId);
+  /// Null selama permintaan gabung belum disetujui bendahara.
+  AnggotaRingkas? get saya {
+    final a = ringkasan.cariAnggota(akun?.anggotaId);
+    return a != null && a.gabung ? a : null;
+  }
 
   /// Periode yang belum lunas dan belum diajukan (bisa dipilih saat "Aku sudah bayar").
   List<int> get periodeBisaDiajukan {
