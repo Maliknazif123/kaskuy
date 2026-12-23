@@ -57,7 +57,7 @@ pakai `flutter build apk --release`.
    - Video promo: upload `docs/video/kaskuy-cara-pakai.mp4` ke YouTube, lalu tempel link-nya
    - Kebijakan privasi: https://maliknazif123.github.io/kaskuy/privasi/
 4. Formulir Data safety (grup online aktif):
-   - Dikumpulkan: nama (nama panggilan anggota), foto (bukti transfer, opsional),
+   - Dikumpulkan: nama (nama panggilan anggota), nomor telepon (nomor WA anggota di backup online, opsional), foto (bukti transfer, opsional),
      info keuangan lain (catatan iuran dan pengeluaran grup).
    - Tujuan: fungsi aplikasi. Tidak dibagikan ke pihak ketiga. Data dienkripsi saat dikirim (HTTPS).
    - Pengguna bisa minta data dihapus: matikan grup online atau keluar dari grup.
